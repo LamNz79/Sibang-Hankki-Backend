@@ -19,6 +19,7 @@ import com.sibang.hankki.reservation.domain.model.ReservationEvent;
 import com.sibang.hankki.reservation.domain.model.ReservationEventType;
 import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.reservation.domain.model.VisitStatus;
+import com.sibang.hankki.restaurant.application.port.out.BookingSlotData;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotPort;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettingsPort;
 import java.time.Clock;
@@ -137,13 +138,34 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
             throw new InvalidReservationStateException("Reservation has no matching booking slot");
         }
         if (!bookingSlotPort.reserveCapacity(reservation.bookingSlotId(), reservation.partySize())) {
-            throw new ReservationCapacityUnavailableException();
+            // Slot regeneration may have retired this slot and created a bookable one at the same start time.
+            UUID currentSlotId = reservation.bookingSlotId();
+            BookingSlotData replacement = bookingSlotPort
+                    .findByRestaurantIdAndStartsAt(restaurantId, reservation.startsAt())
+                    .filter(slot -> !slot.id().equals(currentSlotId))
+                    .orElseThrow(ReservationCapacityUnavailableException::new);
+            if (!bookingSlotPort.lockByIdAndRestaurantId(replacement.id(), restaurantId)
+                    || !bookingSlotPort.reserveCapacity(replacement.id(), reservation.partySize())) {
+                throw new ReservationCapacityUnavailableException();
+            }
+            reservation = movedTo(reservation, replacement);
         }
 
         Reservation confirmed = reservationPersistencePort.save(transition(
                 reservation, ReservationStatus.CONFIRMED, VisitStatus.EXPECTED));
         appendEvent(confirmed, ReservationEventType.CONFIRMED, actorUserId, null);
         return confirmed;
+    }
+
+    private Reservation movedTo(Reservation reservation, BookingSlotData slot) {
+        return new Reservation(
+                reservation.id(), reservation.reference(), reservation.idempotencyKey(), reservation.requestFingerprint(),
+                reservation.restaurantId(), slot.id(), reservation.customerId(), reservation.customerName(),
+                reservation.customerEmail(), reservation.customerPhone(), slot.startsAt(), slot.endsAt(),
+                reservation.partySize(), reservation.status(), reservation.capacityOverride(), reservation.visitStatus(),
+                reservation.specialRequest(), reservation.preOrderNote(), reservation.managementTokenHash(),
+                reservation.checkInTokenHash(), reservation.checkedInAt(), reservation.checkedInBy(), reservation.version(),
+                reservation.createdAt(), reservation.updatedAt());
     }
 
     @Override

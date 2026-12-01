@@ -116,6 +116,28 @@ class OwnerReservationCommandPersistenceTest {
     }
 
     @Test
+    void confirmMovesPendingReservationToReplacementSlotAfterRegeneration() {
+        UUID reservationId = insertPendingReservation(2);
+        UUID replacementSlotId = UUID.randomUUID();
+        Instant replacementEndsAt = STARTS_AT.plusSeconds(2 * 60 * 60);
+        jdbcTemplate.update("update booking_slots set bookable = false where id = ?", slotId);
+        jdbcTemplate.update("""
+                insert into booking_slots
+                    (id, restaurant_id, starts_at, ends_at, capacity_total, capacity_reserved)
+                values (?, ?, ?, ?, 4, 0)
+                """, replacementSlotId, restaurantId, Timestamp.from(STARTS_AT), Timestamp.from(replacementEndsAt));
+
+        var confirmed = service.confirm(reservationId, restaurantId, actorId);
+
+        assertEquals(ReservationStatus.CONFIRMED, confirmed.status());
+        assertEquals(replacementSlotId, confirmed.bookingSlotId());
+        assertEquals(replacementEndsAt, confirmed.endsAt());
+        assertEquals(replacementSlotId, reservationRepository.findById(reservationId).orElseThrow().getBookingSlotId());
+        assertEquals(2, slotRepository.findById(replacementSlotId).orElseThrow().getCapacityReserved());
+        assertEquals(0, slotRepository.findById(slotId).orElseThrow().getCapacityReserved());
+    }
+
+    @Test
     void insufficientCapacityRollsBackReservationAndEvent() {
         UUID reservationId = insertPendingReservation(5);
 
