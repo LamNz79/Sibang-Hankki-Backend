@@ -4,6 +4,7 @@ import com.sibang.hankki.restaurant.application.exception.BookingSettingsNotConf
 import com.sibang.hankki.restaurant.application.exception.InvalidBookingRequestException;
 import com.sibang.hankki.restaurant.application.exception.RestaurantNotFoundException;
 import com.sibang.hankki.restaurant.application.model.RestaurantAvailabilityResponse;
+import com.sibang.hankki.restaurant.application.model.RestaurantAvailabilityResponse.NextAvailable;
 import com.sibang.hankki.restaurant.application.port.in.RestaurantAvailabilityUseCase;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettings;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettingsPort;
@@ -20,6 +21,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,7 @@ import org.springframework.stereotype.Service;
 public class RestaurantAvailabilityService implements RestaurantAvailabilityUseCase {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final int NEXT_AVAILABLE_MAX_DAYS = 7;
 
     private final RestaurantCatalogPort restaurantCatalogPort;
     private final BookingSettingsPort bookingSettingsPort;
@@ -60,27 +63,52 @@ public class RestaurantAvailabilityService implements RestaurantAvailabilityUseC
         BookingPolicy policy = BookingDomainMapper.policy(settings);
         validateAvailabilityRequest(policy, date, today, partySize);
 
-        List<String> slots = policy.supportsOnlineAvailability(partySize)
-                ? availableSlots(restaurantId, date, timeZone, policy, partySize)
+        boolean online = policy.supportsOnlineAvailability(partySize);
+        List<String> slots = online
+                ? availableSlots(restaurantId, date, date.plusDays(1), timeZone, policy, partySize).stream()
+                        .map(slot -> TIME.format(slot.startsAt().atZone(timeZone)))
+                        .toList()
                 : List.of();
+        NextAvailable nextAvailable = online && slots.isEmpty()
+                ? nextAvailable(restaurantId, date, today, timeZone, policy, partySize)
+                : null;
         return new RestaurantAvailabilityResponse(
                 slug,
                 date.toString(),
                 partySize,
                 slots,
-                policy.requiresRestaurantConfirmation(partySize));
+                policy.requiresRestaurantConfirmation(partySize),
+                nextAvailable);
     }
 
-    private List<String> availableSlots(
-            UUID restaurantId, LocalDate date, ZoneId timeZone, BookingPolicy policy, int partySize) {
-        Instant start = date.atStartOfDay(timeZone).toInstant();
-        Instant end = date.plusDays(1).atStartOfDay(timeZone).toInstant();
+    private NextAvailable nextAvailable(
+            UUID restaurantId, LocalDate date, LocalDate today, ZoneId timeZone, BookingPolicy policy, int partySize) {
+        LocalDate lastDate = date.plusDays(NEXT_AVAILABLE_MAX_DAYS);
+        LocalDate lastBookableDate = today.plusDays(policy.bookingWindowDays() - 1L);
+        if (lastBookableDate.isBefore(lastDate)) {
+            lastDate = lastBookableDate;
+        }
+        if (!lastDate.isAfter(date)) {
+            return null;
+        }
+        return availableSlots(restaurantId, date.plusDays(1), lastDate.plusDays(1), timeZone, policy, partySize)
+                .stream()
+                .map(BookingSlotCapacity::startsAt)
+                .min(Comparator.naturalOrder())
+                .map(instant -> instant.atZone(timeZone))
+                .map(startsAt -> new NextAvailable(startsAt.toLocalDate().toString(), TIME.format(startsAt)))
+                .orElse(null);
+    }
+
+    private List<BookingSlotCapacity> availableSlots(
+            UUID restaurantId, LocalDate from, LocalDate toExclusive, ZoneId timeZone, BookingPolicy policy,
+            int partySize) {
+        Instant start = from.atStartOfDay(timeZone).toInstant();
+        Instant end = toExclusive.atStartOfDay(timeZone).toInstant();
         Instant now = Instant.now(clock);
         List<BookingSlotCapacity> capacities = bookingSlotPort.findSlotCapacities(restaurantId, start, end);
         return policy.availableSlots(capacities, partySize).stream()
                 .filter(slot -> slot.startsAt().isAfter(now))
-                .map(BookingSlotCapacity::startsAt)
-                .map(instant -> TIME.format(instant.atZone(timeZone)))
                 .toList();
     }
 
