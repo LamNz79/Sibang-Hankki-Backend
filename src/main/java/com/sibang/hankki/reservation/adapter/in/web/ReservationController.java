@@ -3,10 +3,13 @@ package com.sibang.hankki.reservation.adapter.in.web;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sibang.hankki.auth.SessionUser;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationCommand;
+import com.sibang.hankki.reservation.application.port.in.CreateReservationCommand.PreOrderItem;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationResult;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import java.time.Instant;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,7 +44,8 @@ public class ReservationController {
                 request.customerPhone(),
                 request.customerEmail(),
                 request.specialRequest(),
-                request.preOrderNote()),
+                request.preOrderNote(),
+                request.preOrderItems()),
                 user != null && "CUSTOMER".equals(user.role()) ? user.id() : null);
         return ResponseEntity.status(result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(ReservationResponse.from(result));
@@ -56,7 +60,8 @@ public class ReservationController {
             String customerPhone,
             String customerEmail,
             String specialRequest,
-            String preOrderNote) {
+            String preOrderNote,
+            List<PreOrderItem> preOrderItems) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -71,7 +76,8 @@ public class ReservationController {
             String status,
             boolean requiresRestaurantConfirmation,
             Instant createdAt,
-            String managementToken) {
+            String managementToken,
+            @JsonInclude(JsonInclude.Include.ALWAYS) PreOrderView preOrder) {
 
         private static ReservationResponse from(CreateReservationResult result) {
             Reservation reservation = result.reservation();
@@ -86,7 +92,8 @@ public class ReservationController {
                     reservation.status().name(),
                     result.requiresRestaurantConfirmation(),
                     reservation.createdAt(),
-                    result.managementToken());
+                    result.managementToken(),
+                    result.preOrder());
         }
 
         @Override

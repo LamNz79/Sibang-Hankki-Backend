@@ -1,17 +1,22 @@
 package com.sibang.hankki.admin.adapter.in.web;
 
 import com.sibang.hankki.admin.application.port.in.SystemAdminBookingConfigurationUseCase;
+import com.sibang.hankki.auth.SessionUser;
 import com.sibang.hankki.restaurant.adapter.in.web.OwnerBusinessHoursController.BusinessHourResponse;
 import com.sibang.hankki.restaurant.adapter.in.web.OwnerBusinessHoursController.BusinessHoursRequest;
 import com.sibang.hankki.restaurant.adapter.in.web.OwnerBusinessHoursController.BusinessHoursUpdateResponse;
 import com.sibang.hankki.restaurant.adapter.in.web.OwnerBusinessHoursController.SlotRegenerationResponse;
+import com.sibang.hankki.restaurant.adapter.in.web.OwnerServiceSettingsController.ServiceSettingsResponse;
 import com.sibang.hankki.restaurant.application.model.BookingSettingsUpdate;
 import com.sibang.hankki.restaurant.application.model.OwnerSettings;
 import com.sibang.hankki.restaurant.application.port.in.OwnerBusinessHoursUseCase;
 import com.sibang.hankki.restaurant.application.port.in.OwnerSlotRegenerationUseCase;
 import com.sibang.hankki.restaurant.domain.model.ConfirmationMode;
+import com.sibang.hankki.restaurant.domain.model.PreOrderMode;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -65,6 +70,23 @@ public class SystemAdminBookingConfigurationController {
     public SlotRegenerationResponse regenerateSlots(@PathVariable UUID restaurantId) {
         OwnerSlotRegenerationUseCase.Result result = useCase.regenerateSlots(restaurantId);
         return new SlotRegenerationResponse(result.deletedSlots(), result.generatedSlots());
+    }
+
+    @GetMapping("/service-settings")
+    public ServiceSettingsResponse getServiceSettings(@PathVariable UUID restaurantId) {
+        return ServiceSettingsResponse.from(useCase.getServiceSettings(restaurantId));
+    }
+
+    @PutMapping("/service-settings")
+    public ServiceSettingsResponse updateServiceSettings(
+            @PathVariable UUID restaurantId,
+            @RequestBody ServiceSettingsRequest request,
+            @AuthenticationPrincipal SessionUser user) {
+        return ServiceSettingsResponse.from(useCase.updateServiceSettings(
+                restaurantId, user.id(), request.preOrderMode(), request.preOrderMinSubtotal()));
+    }
+
+    public record ServiceSettingsRequest(PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal) {
     }
 
     public record BookingSettingsRequest(

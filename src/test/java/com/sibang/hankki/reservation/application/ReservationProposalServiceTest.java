@@ -56,6 +56,7 @@ class ReservationProposalServiceTest {
     @Mock private BookingSlotPort bookingSlotPort;
     @Mock private RestaurantCatalogPort restaurantCatalogPort;
     @Mock private CustomerProfileUseCase customerProfileUseCase;
+    @Mock private com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort preOrderPort;
 
     private ReservationProposalService service;
 
@@ -63,7 +64,7 @@ class ReservationProposalServiceTest {
     void setUp() {
         service = new ReservationProposalService(
                 reservationPort, proposalPort, eventPort, bookingSlotPort,
-                restaurantCatalogPort, customerProfileUseCase,
+                restaurantCatalogPort, customerProfileUseCase, preOrderPort,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

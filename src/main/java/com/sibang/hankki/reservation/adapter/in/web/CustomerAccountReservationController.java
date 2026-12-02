@@ -5,10 +5,13 @@ import com.sibang.hankki.auth.SessionUser;
 import com.sibang.hankki.reservation.application.port.in.CustomerAccountReservationUseCase;
 import com.sibang.hankki.reservation.application.port.in.CustomerAccountReservationUseCase.CustomerAccountReservation;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.domain.model.ReservationProposal;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,32 +27,50 @@ public class CustomerAccountReservationController {
 
     private final CustomerAccountReservationUseCase useCase;
     private final ReservationProposalUseCase proposalUseCase;
+    private final ReservationPreOrderUseCase preOrderUseCase;
 
     public CustomerAccountReservationController(
-            CustomerAccountReservationUseCase useCase, ReservationProposalUseCase proposalUseCase) {
+            CustomerAccountReservationUseCase useCase,
+            ReservationProposalUseCase proposalUseCase,
+            ReservationPreOrderUseCase preOrderUseCase) {
         this.useCase = useCase;
         this.proposalUseCase = proposalUseCase;
+        this.preOrderUseCase = preOrderUseCase;
     }
 
     @GetMapping
     public List<CustomerAccountReservationResponse> findAll(@AuthenticationPrincipal SessionUser user) {
-        return useCase.findAccountReservations(user.id()).stream()
-                .map(CustomerAccountReservationResponse::from)
+        List<CustomerAccountReservation> views = useCase.findAccountReservations(user.id());
+        Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(
+                views.stream().map(view -> view.reservation().id()).toList());
+        return views.stream()
+                .map(view -> CustomerAccountReservationResponse.from(
+                        view, null, preOrders.get(view.reservation().id())))
                 .toList();
+    }
+
+    private CustomerAccountReservationResponse response(CustomerAccountReservation view) {
+        return response(view, null);
+    }
+
+    private CustomerAccountReservationResponse response(
+            CustomerAccountReservation view, ReservationProposal proposal) {
+        return CustomerAccountReservationResponse.from(
+                view, proposal, preOrderUseCase.find(view.reservation().id()).orElse(null));
     }
 
     @GetMapping("/{id}")
     public CustomerAccountReservationResponse findById(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
         var view = useCase.findAccountReservation(id, user.id());
-        return CustomerAccountReservationResponse.from(
+        return response(
                 view, proposalUseCase.findLatest(view.reservation().id()).orElse(null));
     }
 
     @PostMapping("/{id}/cancel")
     public CustomerAccountReservationResponse cancel(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
-        return CustomerAccountReservationResponse.from(useCase.cancelAccountReservation(id, user.id()));
+        return response(useCase.cancelAccountReservation(id, user.id()));
     }
 
     @PostMapping("/{id}/check-in-token")
@@ -64,7 +85,7 @@ public class CustomerAccountReservationController {
             @PathVariable UUID proposalId,
             @AuthenticationPrincipal SessionUser user) {
         var result = proposalUseCase.acceptForAccount(id, proposalId, user.id());
-        return CustomerAccountReservationResponse.from(
+        return response(
                 useCase.findAccountReservation(result.reservation().id(), user.id()), result.proposal());
     }
 
@@ -74,7 +95,7 @@ public class CustomerAccountReservationController {
             @PathVariable UUID proposalId,
             @AuthenticationPrincipal SessionUser user) {
         var result = proposalUseCase.declineForAccount(id, proposalId, user.id());
-        return CustomerAccountReservationResponse.from(
+        return response(
                 useCase.findAccountReservation(result.reservation().id(), user.id()), result.proposal());
     }
 
@@ -86,7 +107,7 @@ public class CustomerAccountReservationController {
             @AuthenticationPrincipal SessionUser user) {
         var reservation = proposalUseCase.requestAnotherTimeForAccount(
                 id, proposalId, user.id(), request.requestedDate(), request.requestedTime());
-        return CustomerAccountReservationResponse.from(
+        return response(
                 useCase.findAccountReservation(reservation.id(), user.id()));
     }
 
@@ -97,7 +118,7 @@ public class CustomerAccountReservationController {
             @AuthenticationPrincipal SessionUser user) {
         var result = proposalUseCase.requestChangeForAccount(
                 id, user.id(), request.requestedDate(), request.requestedTime(), request.message());
-        return CustomerAccountReservationResponse.from(
+        return response(
                 useCase.findAccountReservation(result.reservation().id(), user.id()), result.proposal());
     }
 
@@ -116,14 +137,11 @@ public class CustomerAccountReservationController {
             String preOrderNote,
             Instant createdAt,
             Instant updatedAt,
-            @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal) {
-
-        private static CustomerAccountReservationResponse from(CustomerAccountReservation view) {
-            return from(view, null);
-        }
+            @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal,
+            PreOrderView preOrder) {
 
         private static CustomerAccountReservationResponse from(
-                CustomerAccountReservation view, ReservationProposal proposal) {
+                CustomerAccountReservation view, ReservationProposal proposal, PreOrderView preOrder) {
             Reservation reservation = view.reservation();
             return new CustomerAccountReservationResponse(
                     reservation.id(),
@@ -140,7 +158,8 @@ public class CustomerAccountReservationController {
                     reservation.preOrderNote(),
                     reservation.createdAt(),
                     reservation.updatedAt(),
-                    AlternativeProposalResponse.from(proposal));
+                    AlternativeProposalResponse.from(proposal),
+                    preOrder);
         }
     }
 }

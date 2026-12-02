@@ -7,27 +7,39 @@ import com.sibang.hankki.reservation.application.exception.ReservationIdempotenc
 import com.sibang.hankki.reservation.application.exception.ReservationNotFoundException;
 import com.sibang.hankki.reservation.application.exception.ReservationSlotNotFoundException;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationCommand;
+import com.sibang.hankki.reservation.application.port.in.CreateReservationCommand.PreOrderItem;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationResult;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
+import com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationEvent;
 import com.sibang.hankki.reservation.domain.model.ReservationEventType;
+import com.sibang.hankki.reservation.domain.model.ReservationPreOrder;
+import com.sibang.hankki.reservation.domain.model.ReservationPreOrderStatus;
 import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.reservation.domain.model.VisitStatus;
 import com.sibang.hankki.restaurant.application.BookingDomainMapper;
+import com.sibang.hankki.restaurant.application.exception.PreOrderException;
+import com.sibang.hankki.restaurant.application.exception.PreOrderException.Code;
+import com.sibang.hankki.restaurant.application.model.OwnerMenu;
+import com.sibang.hankki.restaurant.application.model.RestaurantServiceSettings;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettings;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettingsPort;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotData;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotPort;
+import com.sibang.hankki.restaurant.application.port.out.OwnerMenuPort;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantCatalogPort;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantData;
+import com.sibang.hankki.restaurant.application.port.out.RestaurantServiceSettingsPort;
 import com.sibang.hankki.restaurant.domain.booking.BookingPolicy;
 import com.sibang.hankki.restaurant.domain.booking.BookingRuleViolationException;
 import com.sibang.hankki.restaurant.domain.booking.BookingTime;
 import com.sibang.hankki.user.application.exception.CustomerProfileNotFoundException;
 import com.sibang.hankki.user.application.port.in.CustomerProfileUseCase;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -36,8 +48,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,12 +63,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CreateReservationService implements CreateReservationUseCase {
 
+    private static final int MAX_PRE_ORDER_LINES = 30;
+
     private final RestaurantCatalogPort restaurantCatalogPort;
     private final BookingSettingsPort bookingSettingsPort;
     private final BookingSlotPort bookingSlotPort;
     private final ReservationPersistencePort reservationPersistencePort;
     private final ReservationEventPersistencePort reservationEventPersistencePort;
     private final CustomerProfileUseCase customerProfileUseCase;
+    private final RestaurantServiceSettingsPort serviceSettingsPort;
+    private final OwnerMenuPort menuPort;
+    private final ReservationPreOrderPersistencePort preOrderPersistencePort;
     private final Clock clock;
 
     public CreateReservationService(
@@ -60,6 +83,9 @@ public class CreateReservationService implements CreateReservationUseCase {
             ReservationPersistencePort reservationPersistencePort,
             ReservationEventPersistencePort reservationEventPersistencePort,
             CustomerProfileUseCase customerProfileUseCase,
+            RestaurantServiceSettingsPort serviceSettingsPort,
+            OwnerMenuPort menuPort,
+            ReservationPreOrderPersistencePort preOrderPersistencePort,
             Clock clock) {
         this.restaurantCatalogPort = restaurantCatalogPort;
         this.bookingSettingsPort = bookingSettingsPort;
@@ -67,6 +93,9 @@ public class CreateReservationService implements CreateReservationUseCase {
         this.reservationPersistencePort = reservationPersistencePort;
         this.reservationEventPersistencePort = reservationEventPersistencePort;
         this.customerProfileUseCase = customerProfileUseCase;
+        this.serviceSettingsPort = serviceSettingsPort;
+        this.menuPort = menuPort;
+        this.preOrderPersistencePort = preOrderPersistencePort;
         this.clock = clock;
     }
 
@@ -84,6 +113,7 @@ public class CreateReservationService implements CreateReservationUseCase {
         LocalTime time = parseTime(command.time());
         validateRequired(command);
         UUID customerId = activeCustomerId(authenticatedCustomerId);
+        validatePreOrderItems(command.preOrderItems());
         String fingerprint = fingerprint(command, customerId);
 
         reservationPersistencePort.lockIdempotencyKey(command.idempotencyKey());
@@ -103,7 +133,8 @@ public class CreateReservationService implements CreateReservationUseCase {
                     time,
                     previous.status() == ReservationStatus.PENDING,
                     true,
-                    null);
+                    null,
+                    preOrderPersistencePort.findByReservationId(previous.id()).map(PreOrderView::from).orElse(null));
         }
 
         RestaurantData restaurant = restaurantCatalogPort.findActiveRestaurantBySlug(command.restaurantSlug())
@@ -118,6 +149,7 @@ public class CreateReservationService implements CreateReservationUseCase {
         if (!policy.supportsOnlineAvailability(command.partySize())) {
             throw new InvalidReservationRequestException("partySize exceeds the maximum online party size");
         }
+        PricedPreOrder pricedPreOrder = priceList(restaurant.id(), command.preOrderItems());
 
         Instant startsAt = date.atTime(time).atZone(timeZone).toInstant();
         if (!startsAt.isAfter(Instant.now(clock))) {
@@ -165,9 +197,81 @@ public class CreateReservationService implements CreateReservationUseCase {
         if (status == ReservationStatus.CONFIRMED) {
             appendEvent(saved, ReservationEventType.CONFIRMED, fingerprint, now.plusNanos(1_000));
         }
+        ReservationPreOrder preOrder = null;
+        if (pricedPreOrder != null) {
+            preOrder = new ReservationPreOrder(
+                    UUID.randomUUID(), saved.id(), restaurant.id(), ReservationPreOrderStatus.SUBMITTED,
+                    ReservationPreOrder.PAY_AT_RESTAURANT, pricedPreOrder.subtotal(), pricedPreOrder.currency(),
+                    null, null, null, 0, pricedPreOrder.items());
+            preOrderPersistencePort.create(preOrder);
+            appendEvent(saved, ReservationEventType.PRE_ORDER_SUBMITTED, fingerprint, now.plusNanos(2_000));
+        }
         return new CreateReservationResult(
                 saved, restaurant.slug(), restaurant.timezone(), date, time,
-                requiresConfirmation, false, managementToken);
+                requiresConfirmation, false, managementToken, PreOrderView.from(preOrder));
+    }
+
+    private void validatePreOrderItems(List<PreOrderItem> items) {
+        if (items.size() > MAX_PRE_ORDER_LINES) {
+            throw new PreOrderException(Code.PRE_ORDER_TOO_MANY_ITEMS,
+                    "preOrderItems must have at most " + MAX_PRE_ORDER_LINES + " lines");
+        }
+        Set<UUID> menuIds = new HashSet<>();
+        for (PreOrderItem item : items) {
+            if (item == null || item.menuId() == null) {
+                throw new PreOrderException(Code.PRE_ORDER_MENU_ITEM_NOT_FOUND, "menuId is required");
+            }
+            if (item.quantity() < 1 || item.quantity() > 99) {
+                throw new PreOrderException(Code.PRE_ORDER_INVALID_QUANTITY, "quantity must be between 1 and 99");
+            }
+            if (!menuIds.add(item.menuId())) {
+                throw new PreOrderException(Code.PRE_ORDER_DUPLICATE_MENU_ITEM, "menuId must not repeat");
+            }
+        }
+    }
+
+    /** Prices come from the menu table only; the client sends ids and quantities. */
+    private PricedPreOrder priceList(UUID restaurantId, List<PreOrderItem> items) {
+        if (items.isEmpty()) {
+            return null;
+        }
+        RestaurantServiceSettings services = serviceSettingsPort.findByRestaurantId(restaurantId)
+                .orElseGet(() -> RestaurantServiceSettings.defaults(restaurantId));
+        if (!services.preOrderEnabled()) {
+            throw new PreOrderException(Code.PRE_ORDER_DISABLED, "This restaurant does not accept pre-orders");
+        }
+        Map<UUID, OwnerMenu.Item> menu = new HashMap<>();
+        menuPort.findAll(restaurantId).items().forEach(item -> menu.put(item.id(), item));
+        List<ReservationPreOrder.Item> lines = new ArrayList<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        String currency = null;
+        for (PreOrderItem item : items) {
+            OwnerMenu.Item menuItem = menu.get(item.menuId());
+            if (menuItem == null) {
+                throw new PreOrderException(Code.PRE_ORDER_MENU_ITEM_NOT_FOUND,
+                        "Menu item " + item.menuId() + " is not on this restaurant's menu");
+            }
+            if (!menuItem.available()) {
+                throw new PreOrderException(Code.PRE_ORDER_MENU_ITEM_UNAVAILABLE,
+                        "Menu item " + item.menuId() + " is unavailable");
+            }
+            if (currency != null && !currency.equals(menuItem.currency())) {
+                throw new PreOrderException(Code.PRE_ORDER_CURRENCY_MISMATCH, "Menu items use different currencies");
+            }
+            currency = menuItem.currency();
+            BigDecimal lineTotal = menuItem.price().multiply(BigDecimal.valueOf(item.quantity()));
+            lines.add(new ReservationPreOrder.Item(
+                    menuItem.id(), menuItem.name(), menuItem.price(), item.quantity(), lineTotal));
+            subtotal = subtotal.add(lineTotal);
+        }
+        if (services.preOrderMinSubtotal() != null && subtotal.compareTo(services.preOrderMinSubtotal()) < 0) {
+            throw new PreOrderException(Code.PRE_ORDER_BELOW_MIN_SUBTOTAL,
+                    "Pre-order subtotal is below the restaurant minimum of " + services.preOrderMinSubtotal());
+        }
+        return new PricedPreOrder(List.copyOf(lines), subtotal, currency);
+    }
+
+    private record PricedPreOrder(List<ReservationPreOrder.Item> items, BigDecimal subtotal, String currency) {
     }
 
     private void appendEvent(Reservation reservation, ReservationEventType type, String fingerprint, Instant now) {
@@ -251,6 +355,10 @@ public class CreateReservationService implements CreateReservationUseCase {
                 + command.partySize() + value(command.customerName()) + value(command.customerPhone())
                 + value(command.customerEmail()) + value(command.specialRequest()) + value(command.preOrderNote())
                 + value(customerId == null ? null : customerId.toString());
+        // Appended only when present so fingerprints of requests without pre-order items stay unchanged.
+        for (PreOrderItem item : command.preOrderItems()) {
+            request += "|pre-order:" + item.menuId() + "x" + item.quantity();
+        }
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(request.getBytes(StandardCharsets.UTF_8)));

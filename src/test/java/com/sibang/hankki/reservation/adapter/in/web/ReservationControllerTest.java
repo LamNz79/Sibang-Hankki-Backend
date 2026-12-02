@@ -12,6 +12,8 @@ import com.sibang.hankki.auth.OwnerSessionUserDetailsService;
 import com.sibang.hankki.reservation.application.exception.InvalidReservationRequestException;
 import com.sibang.hankki.reservation.application.exception.ReservationCapacityUnavailableException;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationCommand;
+import com.sibang.hankki.reservation.application.port.in.CreateReservationCommand.PreOrderItem;
+import com.sibang.hankki.restaurant.application.exception.PreOrderException;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationResult;
 import com.sibang.hankki.reservation.application.port.in.CreateReservationUseCase;
 import com.sibang.hankki.reservation.domain.model.Reservation;
@@ -22,6 +24,7 @@ import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticat
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +84,39 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.restaurantTimezone").value("Asia/Ho_Chi_Minh"))
                 .andExpect(jsonPath("$.requiresRestaurantConfirmation").value(false))
                 .andExpect(jsonPath("$.managementToken").value("raw-management-token"));
+    }
+
+    @Test
+    void passesPreOrderItemsThroughAndExposesPreOrderErrorsWithCodes() throws Exception {
+        UUID menuId = UUID.fromString("10000000-0000-0000-0000-000000000001");
+        given(createReservationUseCase.create(
+                org.mockito.ArgumentMatchers.argThat(command -> command != null
+                        && command.preOrderItems().equals(List.of(new PreOrderItem(menuId, 2)))),
+                org.mockito.ArgumentMatchers.isNull()))
+                .willThrow(new PreOrderException(PreOrderException.Code.PRE_ORDER_DISABLED, "disabled"));
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Idempotency-Key", "request-pre-order")
+                        .contentType("application/json")
+                        .content(requestJson().replace("\"0900000000\"",
+                                "\"0900000000\",\"preOrderItems\":[{\"menuId\":\"" + menuId + "\",\"quantity\":2}]")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRE_ORDER_DISABLED"));
+    }
+
+    @Test
+    void legacyRequestWithoutItemsSendsEmptyListAndReturnsNullPreOrder() throws Exception {
+        given(createReservationUseCase.create(
+                org.mockito.ArgumentMatchers.argThat(command -> command != null && command.preOrderItems().isEmpty()),
+                org.mockito.ArgumentMatchers.isNull()))
+                .willReturn(result(false));
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Idempotency-Key", "request-legacy")
+                        .contentType("application/json")
+                        .content(requestJson()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.preOrder").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -160,7 +196,7 @@ class ReservationControllerTest {
         return new CreateReservationResult(
                 reservation, "anan-saigon", "Asia/Ho_Chi_Minh",
                 LocalDate.of(2026, 10, 5), LocalTime.of(18, 30),
-                false, replay, replay ? null : "raw-management-token");
+                false, replay, replay ? null : "raw-management-token", null);
     }
 
     private String requestJson() {

@@ -7,6 +7,7 @@ import com.sibang.hankki.reservation.application.port.in.CustomerAccountReservat
 import com.sibang.hankki.reservation.application.port.in.CustomerReservationUseCase;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
+import com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationProposalPersistencePort;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationEvent;
@@ -39,6 +40,7 @@ public class CustomerReservationService implements CustomerReservationUseCase, C
     private final BookingSlotPort bookingSlotPort;
     private final RestaurantCatalogPort restaurantCatalogPort;
     private final CustomerProfileUseCase customerProfileUseCase;
+    private final ReservationPreOrderPersistencePort preOrderPersistencePort;
     private final Clock clock;
 
     public CustomerReservationService(
@@ -49,6 +51,7 @@ public class CustomerReservationService implements CustomerReservationUseCase, C
             BookingSlotPort bookingSlotPort,
             RestaurantCatalogPort restaurantCatalogPort,
             CustomerProfileUseCase customerProfileUseCase,
+            ReservationPreOrderPersistencePort preOrderPersistencePort,
             Clock clock) {
         this.reservationPersistencePort = reservationPersistencePort;
         this.eventPersistencePort = eventPersistencePort;
@@ -57,6 +60,7 @@ public class CustomerReservationService implements CustomerReservationUseCase, C
         this.bookingSlotPort = bookingSlotPort;
         this.restaurantCatalogPort = restaurantCatalogPort;
         this.customerProfileUseCase = customerProfileUseCase;
+        this.preOrderPersistencePort = preOrderPersistencePort;
         this.clock = clock;
     }
 
@@ -178,6 +182,11 @@ public class CustomerReservationService implements CustomerReservationUseCase, C
                 null,
                 null,
                 now));
+        if (preOrderPersistencePort.cancelOpenByReservationId(reservation.id(), now)) {
+            eventPersistencePort.append(new ReservationEvent(
+                    UUID.randomUUID(), reservation.id(), ReservationEventType.PRE_ORDER_CANCELLED, actorUserId,
+                    "customer-pre-order-cancel:" + reservation.id(), null, null, now.plusNanos(1_000)));
+        }
         return cancelled;
     }
 

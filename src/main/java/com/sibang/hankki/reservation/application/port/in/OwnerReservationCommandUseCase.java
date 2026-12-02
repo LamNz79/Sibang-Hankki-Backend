@@ -23,6 +23,10 @@ public interface OwnerReservationCommandUseCase {
 
     Reservation markNoShow(UUID reservationId, UUID restaurantId, UUID actorUserId);
 
+    Reservation acceptPreOrder(UUID reservationId, UUID restaurantId, UUID actorUserId);
+
+    Reservation declinePreOrder(UUID reservationId, UUID restaurantId, UUID actorUserId, String reason);
+
     record OwnerWalkInCommand(
             String idempotencyKey,
             UUID restaurantId,

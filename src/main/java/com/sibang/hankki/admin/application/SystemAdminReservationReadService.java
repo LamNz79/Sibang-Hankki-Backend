@@ -6,6 +6,7 @@ import com.sibang.hankki.admin.application.port.in.SystemAdminReservationReadUse
 import com.sibang.hankki.admin.application.port.out.SystemAdminReservationQueryPort;
 import com.sibang.hankki.admin.application.port.out.SystemAdminReservationQueryPort.AdminReservationStatus;
 import com.sibang.hankki.admin.application.port.out.SystemAdminRestaurantPort;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,14 +25,17 @@ public class SystemAdminReservationReadService implements SystemAdminReservation
 
     private final SystemAdminReservationQueryPort queryPort;
     private final SystemAdminRestaurantPort restaurantPort;
+    private final ReservationPreOrderUseCase preOrderUseCase;
     private final ZoneId reportingTimeZone;
 
     public SystemAdminReservationReadService(
             SystemAdminReservationQueryPort queryPort,
             SystemAdminRestaurantPort restaurantPort,
+            ReservationPreOrderUseCase preOrderUseCase,
             @Value("${app.reporting.time-zone:Asia/Ho_Chi_Minh}") String reportingTimeZone) {
         this.queryPort = queryPort;
         this.restaurantPort = restaurantPort;
+        this.preOrderUseCase = preOrderUseCase;
         try {
             this.reportingTimeZone = ZoneId.of(reportingTimeZone);
         } catch (DateTimeException exception) {
@@ -96,7 +100,7 @@ public class SystemAdminReservationReadService implements SystemAdminReservation
                 data.restaurantTimezone(), data.customerName(), data.customerEmail(), data.customerPhone(),
                 data.startsAt(), data.endsAt(),
                 data.partySize(), data.status(), data.visitStatus(), data.specialRequest(), data.preOrderNote(),
-                data.createdAt(), data.updatedAt(), proposal);
+                data.createdAt(), data.updatedAt(), proposal, preOrderUseCase.find(data.id()).orElse(null));
     }
 
     private void validatePage(int page, int size) {

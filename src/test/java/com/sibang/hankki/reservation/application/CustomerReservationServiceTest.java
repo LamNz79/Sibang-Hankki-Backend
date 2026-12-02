@@ -66,6 +66,8 @@ class CustomerReservationServiceTest {
     private RestaurantCatalogPort restaurantPort;
     @Mock
     private CustomerProfileUseCase customerProfileUseCase;
+    @Mock
+    private com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort preOrderPort;
 
     private CustomerReservationService service;
 
@@ -73,6 +75,7 @@ class CustomerReservationServiceTest {
     void setUp() {
         service = new CustomerReservationService(
                 reservationPort, eventPort, proposalPort, settingsPort, slotPort, restaurantPort, customerProfileUseCase,
+                preOrderPort,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -110,6 +113,24 @@ class CustomerReservationServiceTest {
         verify(eventPort).append(event.capture());
         assertThat(event.getValue().eventType()).isEqualTo(ReservationEventType.CANCELLED_BY_CUSTOMER);
         assertThat(event.getValue().actorUserId()).isNull();
+    }
+
+    @Test
+    void customerCancellationCascadesToOpenPreOrder() {
+        given(reservationPort.findByIdAndManagementTokenHashForUpdate(RESERVATION_ID, TOKEN_HASH))
+                .willReturn(Optional.of(reservation(ReservationStatus.PENDING, null)));
+        given(settingsPort.findByRestaurantId(RESTAURANT_ID)).willReturn(Optional.of(settings(120)));
+        given(slotPort.lockByIdAndRestaurantId(SLOT_ID, RESTAURANT_ID)).willReturn(true);
+        given(reservationPort.save(org.mockito.ArgumentMatchers.any()))
+                .willAnswer(invocation -> invocation.getArgument(0));
+        given(preOrderPort.cancelOpenByReservationId(RESERVATION_ID, NOW)).willReturn(true);
+
+        service.cancel(RESERVATION_ID, TOKEN);
+
+        ArgumentCaptor<ReservationEvent> events = ArgumentCaptor.forClass(ReservationEvent.class);
+        verify(eventPort, org.mockito.Mockito.times(2)).append(events.capture());
+        assertThat(events.getAllValues()).extracting(ReservationEvent::eventType).containsExactly(
+                ReservationEventType.CANCELLED_BY_CUSTOMER, ReservationEventType.PRE_ORDER_CANCELLED);
     }
 
     @Test

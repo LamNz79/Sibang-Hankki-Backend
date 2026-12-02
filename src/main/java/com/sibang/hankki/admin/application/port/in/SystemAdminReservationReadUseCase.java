@@ -1,5 +1,6 @@
 package com.sibang.hankki.admin.application.port.in;
 
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -55,7 +56,8 @@ public interface SystemAdminReservationReadUseCase {
             String preOrderNote,
             Instant createdAt,
             Instant updatedAt,
-            AlternativeProposal alternativeProposal) {
+            AlternativeProposal alternativeProposal,
+            PreOrderView preOrder) {
     }
 
     record AlternativeProposal(

@@ -4,9 +4,14 @@ import com.sibang.hankki.auth.SessionUser;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.OwnerWalkInCommand;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase.OwnerProposalCommand;
+import com.sibang.hankki.reservation.domain.model.Reservation;
+import com.sibang.hankki.reservation.domain.model.ReservationProposal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,21 +32,27 @@ public class OwnerReservationController {
     private final OwnerReservationReadUseCase readUseCase;
     private final OwnerReservationCommandUseCase commandUseCase;
     private final ReservationProposalUseCase proposalUseCase;
+    private final ReservationPreOrderUseCase preOrderUseCase;
 
     public OwnerReservationController(
             OwnerReservationReadUseCase readUseCase,
             OwnerReservationCommandUseCase commandUseCase,
-            ReservationProposalUseCase proposalUseCase) {
+            ReservationProposalUseCase proposalUseCase,
+            ReservationPreOrderUseCase preOrderUseCase) {
         this.readUseCase = readUseCase;
         this.commandUseCase = commandUseCase;
         this.proposalUseCase = proposalUseCase;
+        this.preOrderUseCase = preOrderUseCase;
     }
 
     @GetMapping
     public List<OwnerReservationResponse> findAll(@AuthenticationPrincipal SessionUser user) {
         String timeZone = readUseCase.restaurantTimezone(user.restaurantId());
-        return readUseCase.findAll(user.restaurantId()).stream()
-                .map(reservation -> OwnerReservationResponse.from(reservation, timeZone))
+        List<Reservation> reservations = readUseCase.findAll(user.restaurantId());
+        Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(reservations.stream().map(Reservation::id).toList());
+        return reservations.stream()
+                .map(reservation -> OwnerReservationResponse.from(
+                        reservation, null, preOrders.get(reservation.id()), timeZone))
                 .toList();
     }
 
@@ -59,8 +70,7 @@ public class OwnerReservationController {
                 request.partySize(),
                 request.specialRequest()));
         return ResponseEntity.status(result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED)
-                .body(OwnerReservationResponse.from(
-                        result.reservation(), readUseCase.restaurantTimezone(user.restaurantId())));
+                .body(response(result.reservation(), null, user));
     }
 
     @GetMapping("/paged")
@@ -72,8 +82,10 @@ public class OwnerReservationController {
             @RequestParam(required = false) String dateFrom,
             @RequestParam(required = false) String dateTo,
             @AuthenticationPrincipal SessionUser user) {
+        var result = readUseCase.findPage(user.restaurantId(), page, size, query, status, dateFrom, dateTo);
         return OwnerReservationPageResponse.from(
-                readUseCase.findPage(user.restaurantId(), page, size, query, status, dateFrom, dateTo),
+                result,
+                preOrderUseCase.findAll(result.items().stream().map(Reservation::id).toList()),
                 readUseCase.restaurantTimezone(user.restaurantId()));
     }
 
@@ -81,9 +93,7 @@ public class OwnerReservationController {
     public OwnerReservationResponse findById(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
         var reservation = readUseCase.findById(id, user.restaurantId());
-        return OwnerReservationResponse.from(
-                reservation, proposalUseCase.findLatest(reservation.id()).orElse(null),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(reservation, proposalUseCase.findLatest(reservation.id()).orElse(null), user);
     }
 
     @PostMapping("/{id}/proposals")
@@ -94,8 +104,7 @@ public class OwnerReservationController {
         var result = proposalUseCase.create(new OwnerProposalCommand(
                 id, user.restaurantId(), user.id(), request.proposedDate(), request.proposedTime(),
                 request.message(), request.respondBy()));
-        return OwnerReservationResponse.from(
-                result.reservation(), result.proposal(), readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(result.reservation(), result.proposal(), user);
     }
 
     @PostMapping("/{id}/change-requests/{requestId}/accept")
@@ -105,8 +114,7 @@ public class OwnerReservationController {
             @AuthenticationPrincipal SessionUser user) {
         var result = proposalUseCase.acceptChangeRequest(
                 id, requestId, user.restaurantId(), user.id());
-        return OwnerReservationResponse.from(
-                result.reservation(), result.proposal(), readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(result.reservation(), result.proposal(), user);
     }
 
     @PostMapping("/{id}/change-requests/{requestId}/decline")
@@ -116,16 +124,13 @@ public class OwnerReservationController {
             @AuthenticationPrincipal SessionUser user) {
         var result = proposalUseCase.declineChangeRequest(
                 id, requestId, user.restaurantId(), user.id());
-        return OwnerReservationResponse.from(
-                result.reservation(), result.proposal(), readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(result.reservation(), result.proposal(), user);
     }
 
     @PostMapping("/{id}/confirm")
     public OwnerReservationResponse confirm(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
-        return OwnerReservationResponse.from(
-                commandUseCase.confirm(id, user.restaurantId(), user.id()),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(commandUseCase.confirm(id, user.restaurantId(), user.id()), null, user);
     }
 
     @PostMapping("/{id}/decline")
@@ -134,9 +139,7 @@ public class OwnerReservationController {
             @RequestBody(required = false) DeclineReservationRequest request,
             @AuthenticationPrincipal SessionUser user) {
         String reason = request == null ? null : request.reason();
-        return OwnerReservationResponse.from(
-                commandUseCase.decline(id, user.restaurantId(), user.id(), reason),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(commandUseCase.decline(id, user.restaurantId(), user.id(), reason), null, user);
     }
 
     @PostMapping("/{id}/cancel")
@@ -144,40 +147,52 @@ public class OwnerReservationController {
             @PathVariable UUID id,
             @RequestBody CancelReservationRequest request,
             @AuthenticationPrincipal SessionUser user) {
-        return OwnerReservationResponse.from(
-                commandUseCase.cancel(id, user.restaurantId(), user.id(), request.reason()),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(commandUseCase.cancel(id, user.restaurantId(), user.id(), request.reason()), null, user);
     }
 
     @PostMapping("/{id}/check-in")
     public OwnerReservationResponse checkIn(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
-        return OwnerReservationResponse.from(
-                commandUseCase.checkIn(id, user.restaurantId(), user.id()),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(commandUseCase.checkIn(id, user.restaurantId(), user.id()), null, user);
     }
 
     @PostMapping("/{id}/seat")
     public OwnerReservationResponse seat(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
-        return OwnerReservationResponse.from(
-                commandUseCase.seat(id, user.restaurantId(), user.id()),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(commandUseCase.seat(id, user.restaurantId(), user.id()), null, user);
     }
 
     @PostMapping("/{id}/complete")
     public OwnerReservationResponse complete(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
-        return OwnerReservationResponse.from(
-                commandUseCase.complete(id, user.restaurantId(), user.id()),
-                readUseCase.restaurantTimezone(user.restaurantId()));
+        return response(commandUseCase.complete(id, user.restaurantId(), user.id()), null, user);
     }
 
     @PostMapping("/{id}/no-show")
     public OwnerReservationResponse markNoShow(
             @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
+        return response(commandUseCase.markNoShow(id, user.restaurantId(), user.id()), null, user);
+    }
+
+    @PostMapping("/{id}/pre-order/accept")
+    public OwnerReservationResponse acceptPreOrder(
+            @PathVariable UUID id, @AuthenticationPrincipal SessionUser user) {
+        return response(commandUseCase.acceptPreOrder(id, user.restaurantId(), user.id()), null, user);
+    }
+
+    @PostMapping("/{id}/pre-order/decline")
+    public OwnerReservationResponse declinePreOrder(
+            @PathVariable UUID id,
+            @RequestBody(required = false) DeclineReservationRequest request,
+            @AuthenticationPrincipal SessionUser user) {
+        String reason = request == null ? null : request.reason();
+        return response(commandUseCase.declinePreOrder(id, user.restaurantId(), user.id(), reason), null, user);
+    }
+
+    private OwnerReservationResponse response(
+            Reservation reservation, ReservationProposal proposal, SessionUser user) {
         return OwnerReservationResponse.from(
-                commandUseCase.markNoShow(id, user.restaurantId(), user.id()),
+                reservation, proposal, preOrderUseCase.find(reservation.id()).orElse(null),
                 readUseCase.restaurantTimezone(user.restaurantId()));
     }
 

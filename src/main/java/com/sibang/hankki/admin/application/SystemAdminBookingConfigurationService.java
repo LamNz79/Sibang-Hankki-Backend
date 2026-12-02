@@ -5,10 +5,14 @@ import com.sibang.hankki.admin.application.port.in.SystemAdminBookingConfigurati
 import com.sibang.hankki.admin.application.port.out.SystemAdminRestaurantPort;
 import com.sibang.hankki.restaurant.application.model.BookingSettingsUpdate;
 import com.sibang.hankki.restaurant.application.model.OwnerSettings;
+import com.sibang.hankki.restaurant.application.model.RestaurantServiceSettings;
 import com.sibang.hankki.restaurant.application.port.in.OwnerBusinessHoursUseCase;
 import com.sibang.hankki.restaurant.application.port.in.OwnerSettingsUseCase;
 import com.sibang.hankki.restaurant.application.port.in.OwnerSlotRegenerationUseCase;
+import com.sibang.hankki.restaurant.application.port.in.RestaurantServiceSettingsUseCase;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantBusinessHourData;
+import com.sibang.hankki.restaurant.domain.model.PreOrderMode;
+import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -21,16 +25,19 @@ public class SystemAdminBookingConfigurationService implements SystemAdminBookin
     private final OwnerSettingsUseCase settingsUseCase;
     private final OwnerBusinessHoursUseCase businessHoursUseCase;
     private final OwnerSlotRegenerationUseCase regenerationUseCase;
+    private final RestaurantServiceSettingsUseCase serviceSettingsUseCase;
 
     public SystemAdminBookingConfigurationService(
             SystemAdminRestaurantPort restaurantPort,
             OwnerSettingsUseCase settingsUseCase,
             OwnerBusinessHoursUseCase businessHoursUseCase,
-            OwnerSlotRegenerationUseCase regenerationUseCase) {
+            OwnerSlotRegenerationUseCase regenerationUseCase,
+            RestaurantServiceSettingsUseCase serviceSettingsUseCase) {
         this.restaurantPort = restaurantPort;
         this.settingsUseCase = settingsUseCase;
         this.businessHoursUseCase = businessHoursUseCase;
         this.regenerationUseCase = regenerationUseCase;
+        this.serviceSettingsUseCase = serviceSettingsUseCase;
     }
 
     @Override
@@ -62,6 +69,20 @@ public class SystemAdminBookingConfigurationService implements SystemAdminBookin
     public OwnerSlotRegenerationUseCase.Result regenerateSlots(UUID restaurantId) {
         ZoneId timeZone = ZoneId.of(requireRestaurant(restaurantId).timezone());
         return regenerationUseCase.regenerateForAdministration(restaurantId, timeZone);
+    }
+
+    @Override
+    public RestaurantServiceSettings getServiceSettings(UUID restaurantId) {
+        requireRestaurant(restaurantId);
+        return serviceSettingsUseCase.get(restaurantId);
+    }
+
+    @Override
+    public RestaurantServiceSettings updateServiceSettings(
+            UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal) {
+        requireRestaurant(restaurantId);
+        return serviceSettingsUseCase.updateForAdministration(
+                restaurantId, actorUserId, preOrderMode, preOrderMinSubtotal);
     }
 
     private SystemAdminRestaurantPort.RestaurantProfileData requireRestaurant(UUID restaurantId) {

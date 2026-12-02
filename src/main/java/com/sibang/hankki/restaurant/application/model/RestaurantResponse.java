@@ -32,7 +32,9 @@ public record RestaurantResponse(
         Map<String, Map<String, List<String>>> slotMatrix,
         List<MenuCategory> menuCategories,
         String timezone,
-        BookingPolicy bookingPolicy) {
+        BookingPolicy bookingPolicy,
+        boolean preOrderEnabled,
+        BigDecimal preOrderMinSubtotal) {
 
     public record GalleryImage(String imageUrl, String imageAlt) {
     }

@@ -17,5 +17,9 @@ public enum ReservationEventType {
     CHECKED_IN,
     SEATED,
     COMPLETED,
-    NO_SHOW
+    NO_SHOW,
+    PRE_ORDER_SUBMITTED,
+    PRE_ORDER_ACCEPTED,
+    PRE_ORDER_DECLINED,
+    PRE_ORDER_CANCELLED
 }
