@@ -4,6 +4,7 @@ import com.sibang.hankki.restaurant.application.exception.BookingSettingsNotConf
 import com.sibang.hankki.restaurant.application.exception.InvalidBookingRequestException;
 import com.sibang.hankki.restaurant.application.exception.RestaurantNotFoundException;
 import com.sibang.hankki.restaurant.application.model.RestaurantAvailabilityResponse;
+import com.sibang.hankki.restaurant.application.model.RestaurantAvailabilityResponse.NextAvailable;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettings;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettingsPort;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotPort;
@@ -24,11 +25,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -179,6 +182,67 @@ class RestaurantAvailabilityServiceTest {
 
     private BookingSlotCapacity slot(String localTime, int total, int reserved) {
         Instant startsAt = TODAY.atTime(LocalTime.parse(localTime))
+                .atZone(BookingTime.RESTAURANT_TIME_ZONE)
+                .toInstant();
+        return new BookingSlotCapacity(startsAt, total, reserved);
+    }
+
+    @Test
+    void returnsEarliestNextAvailableSlotWhenRequestedDateIsFull() {
+        LocalDate tomorrow = TODAY.plusDays(1);
+        given(bookingSlotPort.findSlotCapacities(restaurantId, startOf(tomorrow), startOf(TODAY.plusDays(8))))
+                .willReturn(List.of(
+                        slot(tomorrow, "12:30", 4, 0),
+                        slot(tomorrow, "11:00", 4, 3),
+                        slot(tomorrow, "11:30", 4, 0)));
+
+        RestaurantAvailabilityResponse response = service.availability("anan-saigon", TODAY.toString(), 2);
+
+        assertEquals(List.of(), response.slots());
+        assertEquals(new NextAvailable(tomorrow.toString(), "11:30"), response.nextAvailable());
+    }
+
+    @Test
+    void returnsNoNextAvailableWhenNextSevenDaysAreFull() {
+        RestaurantAvailabilityResponse response = service.availability("anan-saigon", TODAY.toString(), 2);
+
+        assertNull(response.nextAvailable());
+        verify(bookingSlotPort).findSlotCapacities(restaurantId, startOf(TODAY.plusDays(1)), startOf(TODAY.plusDays(8)));
+    }
+
+    @Test
+    void returnsNoNextAvailableWhenRequestedDateHasSlots() {
+        givenSlots(slot("11:30", 4, 0));
+
+        assertNull(service.availability("anan-saigon", TODAY.toString(), 2).nextAvailable());
+        verify(bookingSlotPort, times(1)).findSlotCapacities(eq(restaurantId), any(), any());
+    }
+
+    @Test
+    void returnsNoNextAvailableAboveMaximumOnlinePartySize() {
+        given(bookingSettingsPort.findByRestaurantId(restaurantId))
+                .willReturn(Optional.of(settings(ConfirmationMode.AUTO, null, 1, 4, 5)));
+
+        assertNull(service.availability("anan-saigon", TODAY.toString(), 5).nextAvailable());
+        verifyNoInteractions(bookingSlotPort);
+    }
+
+    @Test
+    void limitsNextAvailableSearchToTheBookingWindow() {
+        LocalDate date = TODAY.plusDays(26);
+
+        service.availability("anan-saigon", date.toString(), 2);
+
+        // window is 30 days: last bookable date is TODAY+29
+        verify(bookingSlotPort).findSlotCapacities(restaurantId, startOf(date.plusDays(1)), startOf(TODAY.plusDays(30)));
+    }
+
+    private Instant startOf(LocalDate date) {
+        return date.atStartOfDay(BookingTime.RESTAURANT_TIME_ZONE).toInstant();
+    }
+
+    private BookingSlotCapacity slot(LocalDate date, String localTime, int total, int reserved) {
+        Instant startsAt = date.atTime(LocalTime.parse(localTime))
                 .atZone(BookingTime.RESTAURANT_TIME_ZONE)
                 .toInstant();
         return new BookingSlotCapacity(startsAt, total, reserved);

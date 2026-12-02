@@ -7,5 +7,9 @@ public record RestaurantAvailabilityResponse(
         String date,
         int partySize,
         List<String> slots,
-        boolean requiresRestaurantConfirmation) {
+        boolean requiresRestaurantConfirmation,
+        NextAvailable nextAvailable) {
+
+    public record NextAvailable(String date, String time) {
+    }
 }
