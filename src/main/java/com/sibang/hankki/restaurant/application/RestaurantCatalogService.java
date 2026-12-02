@@ -3,6 +3,7 @@ package com.sibang.hankki.restaurant.application;
 import com.sibang.hankki.restaurant.application.exception.InvalidBookingRequestException;
 import com.sibang.hankki.restaurant.application.model.OwnerMenu;
 import com.sibang.hankki.restaurant.application.model.RestaurantResponse;
+import com.sibang.hankki.restaurant.application.model.RestaurantServiceSettings;
 import com.sibang.hankki.restaurant.application.model.RestaurantSummaryResponse;
 import com.sibang.hankki.restaurant.application.port.in.RestaurantCatalogUseCase;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettings;
@@ -13,6 +14,7 @@ import com.sibang.hankki.restaurant.application.port.out.RestaurantCatalogPort;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantData;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantGalleryCount;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantImageData;
+import com.sibang.hankki.restaurant.application.port.out.RestaurantServiceSettingsPort;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantTagData;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -36,14 +38,17 @@ public class RestaurantCatalogService implements RestaurantCatalogUseCase {
     private final RestaurantCatalogPort catalogPort;
     private final OwnerMenuPort menuPort;
     private final BookingSettingsPort bookingSettingsPort;
+    private final RestaurantServiceSettingsPort serviceSettingsPort;
 
     public RestaurantCatalogService(
             RestaurantCatalogPort catalogPort,
             OwnerMenuPort menuPort,
-            BookingSettingsPort bookingSettingsPort) {
+            BookingSettingsPort bookingSettingsPort,
+            RestaurantServiceSettingsPort serviceSettingsPort) {
         this.catalogPort = catalogPort;
         this.menuPort = menuPort;
         this.bookingSettingsPort = bookingSettingsPort;
+        this.serviceSettingsPort = serviceSettingsPort;
     }
 
     @Override
@@ -112,6 +117,10 @@ public class RestaurantCatalogService implements RestaurantCatalogUseCase {
                 .toList();
         List<String> tags = restaurantTags.stream().map(RestaurantTagData::tag).map(this::tagLabel).toList();
         RestaurantImageData primaryImage = images.isEmpty() ? null : images.get(0);
+        RestaurantServiceSettings services = includeDetails
+                ? serviceSettingsPort.findByRestaurantId(restaurant.id())
+                        .orElseGet(() -> RestaurantServiceSettings.defaults(restaurant.id()))
+                : RestaurantServiceSettings.defaults(restaurant.id());
 
         return new RestaurantResponse(
                 restaurant.slug(),
@@ -147,7 +156,9 @@ public class RestaurantCatalogService implements RestaurantCatalogUseCase {
                         ? bookingSettingsPort.findByRestaurantId(restaurant.id())
                                 .map(this::publicBookingPolicy)
                                 .orElse(null)
-                        : null);
+                        : null,
+                services.preOrderEnabled(),
+                services.preOrderMinSubtotal());
     }
 
     private RestaurantResponse.BookingPolicy publicBookingPolicy(BookingSettings settings) {

@@ -27,8 +27,10 @@ class RestaurantCatalogServiceTest {
             org.mockito.Mockito.mock(RestaurantCatalogPort.class);
     private final OwnerMenuPort menuPort = org.mockito.Mockito.mock(OwnerMenuPort.class);
     private final BookingSettingsPort bookingSettingsPort = org.mockito.Mockito.mock(BookingSettingsPort.class);
+    private final com.sibang.hankki.restaurant.application.port.out.RestaurantServiceSettingsPort serviceSettingsPort =
+            org.mockito.Mockito.mock(com.sibang.hankki.restaurant.application.port.out.RestaurantServiceSettingsPort.class);
     private final RestaurantCatalogService service =
-            new RestaurantCatalogService(catalogPort, menuPort, bookingSettingsPort);
+            new RestaurantCatalogService(catalogPort, menuPort, bookingSettingsPort, serviceSettingsPort);
 
     @Test
     void listRemainsLightweightAndDoesNotLoadMenu() {

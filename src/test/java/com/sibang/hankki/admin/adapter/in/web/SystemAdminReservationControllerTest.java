@@ -103,7 +103,7 @@ class SystemAdminReservationControllerTest {
                 item.restaurantTimezone(), item.customerName(), item.customerEmail(), item.customerPhone(),
                 item.startsAt(), item.endsAt(),
                 item.partySize(), item.status(), item.visitStatus(), "Window seat", null,
-                item.createdAt(), item.updatedAt(), proposal));
+                item.createdAt(), item.updatedAt(), proposal, null));
 
         mockMvc.perform(get("/api/admin/reservations/{id}", RESERVATION_ID)
                         .with(user("admin").roles("ADMIN")))

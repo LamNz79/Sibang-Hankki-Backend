@@ -3,6 +3,8 @@ package com.sibang.hankki.reservation.adapter.in.web;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sibang.hankki.reservation.application.port.in.CustomerReservationUseCase;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationProposal;
 import java.time.Instant;
@@ -23,11 +25,15 @@ public class CustomerReservationController {
 
     private final CustomerReservationUseCase useCase;
     private final ReservationProposalUseCase proposalUseCase;
+    private final ReservationPreOrderUseCase preOrderUseCase;
 
     public CustomerReservationController(
-            CustomerReservationUseCase useCase, ReservationProposalUseCase proposalUseCase) {
+            CustomerReservationUseCase useCase,
+            ReservationProposalUseCase proposalUseCase,
+            ReservationPreOrderUseCase preOrderUseCase) {
         this.useCase = useCase;
         this.proposalUseCase = proposalUseCase;
+        this.preOrderUseCase = preOrderUseCase;
     }
 
     @GetMapping("/{id}")
@@ -92,7 +98,8 @@ public class CustomerReservationController {
 
     private CustomerReservationResponse response(Reservation reservation, ReservationProposal proposal) {
         return CustomerReservationResponse.from(
-                reservation, proposal, useCase.restaurantTimezone(reservation.restaurantId()));
+                reservation, proposal, preOrderUseCase.find(reservation.id()).orElse(null),
+                useCase.restaurantTimezone(reservation.restaurantId()));
     }
 
     public record CustomerReservationResponse(
@@ -106,10 +113,14 @@ public class CustomerReservationController {
             String visitStatus,
             Instant createdAt,
             Instant updatedAt,
-            @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal,
+            PreOrderView preOrder) {
 
         private static CustomerReservationResponse from(
-                Reservation reservation, ReservationProposal proposal, String restaurantTimezone) {
+                Reservation reservation,
+                ReservationProposal proposal,
+                PreOrderView preOrder,
+                String restaurantTimezone) {
             return new CustomerReservationResponse(
                     reservation.id(),
                     reservation.reference(),
@@ -121,7 +132,8 @@ public class CustomerReservationController {
                     reservation.visitStatus() == null ? null : reservation.visitStatus().name(),
                     reservation.createdAt(),
                     reservation.updatedAt(),
-                    AlternativeProposalResponse.from(proposal));
+                    AlternativeProposalResponse.from(proposal),
+                    preOrder);
         }
     }
 }

@@ -8,6 +8,7 @@ import com.sibang.hankki.reservation.application.exception.ReservationSlotNotFou
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
+import com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationProposalPersistencePort;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationEvent;
@@ -46,6 +47,7 @@ public class ReservationProposalService implements ReservationProposalUseCase {
     private final BookingSlotPort bookingSlotPort;
     private final RestaurantCatalogPort restaurantCatalogPort;
     private final CustomerProfileUseCase customerProfileUseCase;
+    private final ReservationPreOrderPersistencePort preOrderPort;
     private final Clock clock;
 
     public ReservationProposalService(
@@ -55,6 +57,7 @@ public class ReservationProposalService implements ReservationProposalUseCase {
             BookingSlotPort bookingSlotPort,
             RestaurantCatalogPort restaurantCatalogPort,
             CustomerProfileUseCase customerProfileUseCase,
+            ReservationPreOrderPersistencePort preOrderPort,
             Clock clock) {
         this.reservationPort = reservationPort;
         this.proposalPort = proposalPort;
@@ -62,6 +65,7 @@ public class ReservationProposalService implements ReservationProposalUseCase {
         this.bookingSlotPort = bookingSlotPort;
         this.restaurantCatalogPort = restaurantCatalogPort;
         this.customerProfileUseCase = customerProfileUseCase;
+        this.preOrderPort = preOrderPort;
         this.clock = clock;
     }
 
@@ -316,6 +320,10 @@ public class ReservationProposalService implements ReservationProposalUseCase {
         ReservationProposal declinedProposal = proposalPort.save(responded(
                 proposal, ReservationProposalStatus.DECLINED, actorUserId, now));
         appendEvent(reservation.id(), ReservationEventType.ALTERNATIVE_DECLINED, actorUserId, proposal.id(), now);
+        if (preOrderPort.cancelOpenByReservationId(reservation.id(), now)) {
+            appendEvent(reservation.id(), ReservationEventType.PRE_ORDER_CANCELLED, actorUserId, proposal.id(),
+                    now.plusNanos(1_000));
+        }
         return new ProposalResult(declinedReservation, declinedProposal);
     }
 

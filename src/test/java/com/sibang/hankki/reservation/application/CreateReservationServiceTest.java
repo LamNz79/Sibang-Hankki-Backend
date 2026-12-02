@@ -64,6 +64,12 @@ class CreateReservationServiceTest {
     private ReservationEventPersistencePort reservationEventPersistencePort;
     @Mock
     private CustomerProfileUseCase customerProfileUseCase;
+    @Mock
+    private com.sibang.hankki.restaurant.application.port.out.RestaurantServiceSettingsPort serviceSettingsPort;
+    @Mock
+    private com.sibang.hankki.restaurant.application.port.out.OwnerMenuPort menuPort;
+    @Mock
+    private com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort preOrderPort;
     @Captor
     private ArgumentCaptor<Reservation> reservationCaptor;
     @Captor
@@ -80,6 +86,9 @@ class CreateReservationServiceTest {
                 reservationPersistencePort,
                 reservationEventPersistencePort,
                 customerProfileUseCase,
+                serviceSettingsPort,
+                menuPort,
+                preOrderPort,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(restaurantCatalogPort.findActiveRestaurantBySlug("anan-saigon")).thenReturn(Optional.of(restaurant()));
         lenient().when(restaurantCatalogPort.findRestaurantById(RESTAURANT_ID))

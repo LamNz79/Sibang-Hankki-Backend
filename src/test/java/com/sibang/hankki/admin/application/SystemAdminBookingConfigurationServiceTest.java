@@ -39,13 +39,15 @@ class SystemAdminBookingConfigurationServiceTest {
     private OwnerBusinessHoursUseCase businessHoursUseCase;
     @Mock
     private OwnerSlotRegenerationUseCase regenerationUseCase;
+    @Mock
+    private com.sibang.hankki.restaurant.application.port.in.RestaurantServiceSettingsUseCase serviceSettingsUseCase;
 
     private SystemAdminBookingConfigurationService service;
 
     @BeforeEach
     void setUp() {
         service = new SystemAdminBookingConfigurationService(
-                restaurantPort, settingsUseCase, businessHoursUseCase, regenerationUseCase);
+                restaurantPort, settingsUseCase, businessHoursUseCase, regenerationUseCase, serviceSettingsUseCase);
         org.mockito.Mockito.lenient().when(restaurantPort.findById(RESTAURANT_A))
                 .thenReturn(Optional.of(restaurant(RESTAURANT_A)));
     }

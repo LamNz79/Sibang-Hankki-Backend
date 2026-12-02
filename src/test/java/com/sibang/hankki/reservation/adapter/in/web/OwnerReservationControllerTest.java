@@ -18,6 +18,7 @@ import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommand
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase.OwnerReservationPage;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase.OwnerReservationSummary;
+import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase.ProposalResult;
 import com.sibang.hankki.reservation.domain.model.Reservation;
@@ -25,6 +26,7 @@ import com.sibang.hankki.reservation.domain.model.ReservationProposal;
 import com.sibang.hankki.reservation.domain.model.ReservationProposalStatus;
 import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.reservation.domain.model.VisitStatus;
+import com.sibang.hankki.restaurant.application.exception.PreOrderException;
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
 import java.time.Instant;
@@ -68,6 +70,8 @@ class OwnerReservationControllerTest {
 
     @MockitoBean
     private ReservationProposalUseCase proposalUseCase;
+    @MockitoBean
+    private com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase preOrderUseCase;
 
     @MockitoBean
     private UserAuthenticationRepository userRepository;
@@ -634,6 +638,65 @@ class OwnerReservationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.alternativeProposal.initiator").value("CUSTOMER"))
                 .andExpect(jsonPath("$.alternativeProposal.status").value("ACCEPTED"));
+    }
+
+    @Test
+    void ownerAndStaffDecidePreOrderWithSessionScopeAndSeeItInResponse() throws Exception {
+        given(commandUseCase.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, OWNER_ID)).willReturn(reservation());
+        given(commandUseCase.declinePreOrder(RESERVATION_ID, RESTAURANT_ID, STAFF_ID, "Out of beef"))
+                .willReturn(reservation());
+        given(preOrderUseCase.find(RESERVATION_ID)).willReturn(Optional.of(new PreOrderView(
+                UUID.fromString("80000000-0000-0000-0000-000000000001"), "ACCEPTED", "PAY_AT_RESTAURANT",
+                new java.math.BigDecimal("170000.00"), "VND",
+                List.of(new com.sibang.hankki.reservation.domain.model.ReservationPreOrder.Item(
+                        UUID.fromString("10000000-0000-0000-0000-000000000001"), "Pho bo",
+                        new java.math.BigDecimal("85000.00"), 2, new java.math.BigDecimal("170000.00"))),
+                null, Instant.parse("2026-10-06T00:00:00Z"))));
+
+        mockMvc.perform(post("/api/owner/reservations/{id}/pre-order/accept", RESERVATION_ID)
+                        .session(login("owner")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/owner/reservations/{id}/pre-order/accept", RESERVATION_ID)
+                        .with(csrf())
+                        .session(login("owner")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preOrder.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.preOrder.paymentMode").value("PAY_AT_RESTAURANT"))
+                .andExpect(jsonPath("$.preOrder.subtotal").value(170000.00))
+                .andExpect(jsonPath("$.preOrder.items[0].name").value("Pho bo"))
+                .andExpect(jsonPath("$.preOrder.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.preOrder.decidedAt").exists());
+        mockMvc.perform(post("/api/owner/reservations/{id}/pre-order/decline", RESERVATION_ID)
+                        .with(csrf())
+                        .session(login("staff"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Out of beef\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/owner/reservations/{id}/pre-order/accept", RESERVATION_ID)
+                        .with(csrf())
+                        .session(login("customer")))
+                .andExpect(status().isForbidden());
+
+        verify(commandUseCase).acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, OWNER_ID);
+        verify(commandUseCase).declinePreOrder(RESERVATION_ID, RESTAURANT_ID, STAFF_ID, "Out of beef");
+    }
+
+    @Test
+    void preOrderErrorsExposeStableCodes() throws Exception {
+        given(commandUseCase.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, OWNER_ID)).willThrow(
+                new PreOrderException(PreOrderException.Code.PRE_ORDER_INVALID_STATE, "Pre-order must be SUBMITTED"));
+        given(commandUseCase.declinePreOrder(RESERVATION_ID, RESTAURANT_ID, OWNER_ID, null))
+                .willThrow(new ReservationNotFoundException(RESERVATION_ID));
+
+        mockMvc.perform(post("/api/owner/reservations/{id}/pre-order/accept", RESERVATION_ID)
+                        .with(csrf())
+                        .session(login("owner")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRE_ORDER_INVALID_STATE"));
+        mockMvc.perform(post("/api/owner/reservations/{id}/pre-order/decline", RESERVATION_ID)
+                        .with(csrf())
+                        .session(login("owner")))
+                .andExpect(status().isNotFound());
     }
 
     private MockHttpSession login(String userid) throws Exception {

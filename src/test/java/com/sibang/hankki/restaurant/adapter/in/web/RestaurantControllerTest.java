@@ -149,6 +149,6 @@ class RestaurantControllerTest {
                                 "Grilled beef", "With vegetables", new BigDecimal("250000"),
                                 "VND", "https://example.test/beef.jpg")))),
                 "Asia/Ho_Chi_Minh",
-                new RestaurantResponse.BookingPolicy(30, 2, 10, 11));
+                new RestaurantResponse.BookingPolicy(30, 2, 10, 11), false, null);
     }
 }

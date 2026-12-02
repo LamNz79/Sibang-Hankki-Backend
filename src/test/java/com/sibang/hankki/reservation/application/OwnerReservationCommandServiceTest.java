@@ -21,6 +21,9 @@ import com.sibang.hankki.reservation.application.port.out.ReservationProposalPer
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationEvent;
 import com.sibang.hankki.reservation.domain.model.ReservationEventType;
+import com.sibang.hankki.reservation.domain.model.ReservationPreOrder;
+import com.sibang.hankki.reservation.domain.model.ReservationPreOrderStatus;
+import com.sibang.hankki.restaurant.application.exception.PreOrderException;
 import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.reservation.domain.model.VisitStatus;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotPort;
@@ -61,6 +64,8 @@ class OwnerReservationCommandServiceTest {
     private BookingSlotPort slotPort;
     @Mock
     private BookingSettingsPort settingsPort;
+    @Mock
+    private com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort preOrderPort;
 
     private OwnerReservationCommandService service;
 
@@ -72,6 +77,7 @@ class OwnerReservationCommandServiceTest {
                 proposalPort,
                 slotPort,
                 settingsPort,
+                preOrderPort,
                 new ObjectMapper(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -552,6 +558,141 @@ class OwnerReservationCommandServiceTest {
 
         verifyNoInteractions(settingsPort, slotPort, eventPort);
         verify(reservationPort, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void acceptsSubmittedPreOrderAndRecordsEvent() {
+        Reservation confirmed = reservation(ReservationStatus.CONFIRMED, VisitStatus.EXPECTED);
+        ReservationPreOrder submitted = preOrder(ReservationPreOrderStatus.SUBMITTED);
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, RESTAURANT_ID))
+                .willReturn(Optional.of(confirmed));
+        given(preOrderPort.findByReservationId(RESERVATION_ID)).willReturn(Optional.of(submitted));
+        given(preOrderPort.decide(submitted, ReservationPreOrderStatus.ACCEPTED, null, ACTOR_ID, NOW))
+                .willReturn(true);
+
+        service.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID);
+
+        ArgumentCaptor<ReservationEvent> event = ArgumentCaptor.forClass(ReservationEvent.class);
+        verify(eventPort).append(event.capture());
+        assertThat(event.getValue().eventType()).isEqualTo(ReservationEventType.PRE_ORDER_ACCEPTED);
+        assertThat(event.getValue().commandId()).isEqualTo("owner-pre_order_accepted:" + RESERVATION_ID);
+    }
+
+    @Test
+    void declineStoresReasonAndDoesNotTouchTheTableBooking() {
+        Reservation confirmed = reservation(ReservationStatus.CONFIRMED, VisitStatus.EXPECTED);
+        ReservationPreOrder submitted = preOrder(ReservationPreOrderStatus.SUBMITTED);
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, RESTAURANT_ID))
+                .willReturn(Optional.of(confirmed));
+        given(preOrderPort.findByReservationId(RESERVATION_ID)).willReturn(Optional.of(submitted));
+        given(preOrderPort.decide(submitted, ReservationPreOrderStatus.DECLINED, "Out of beef", ACTOR_ID, NOW))
+                .willReturn(true);
+
+        Reservation result = service.declinePreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID, "  Out of beef ");
+
+        assertThat(result.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        verify(reservationPort, never()).save(org.mockito.ArgumentMatchers.any());
+        verifyNoInteractions(slotPort);
+        ArgumentCaptor<ReservationEvent> event = ArgumentCaptor.forClass(ReservationEvent.class);
+        verify(eventPort).append(event.capture());
+        assertThat(event.getValue().eventType()).isEqualTo(ReservationEventType.PRE_ORDER_DECLINED);
+        assertThat(event.getValue().metadata()).isEqualTo("{\"reason\":\"Out of beef\"}");
+    }
+
+    @Test
+    void preOrderDecisionsOnlyLeaveSubmitted() {
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, RESTAURANT_ID))
+                .willReturn(Optional.of(reservation(ReservationStatus.CONFIRMED, VisitStatus.EXPECTED)));
+        given(preOrderPort.findByReservationId(RESERVATION_ID)).willReturn(
+                Optional.of(preOrder(ReservationPreOrderStatus.DECLINED)),
+                Optional.of(preOrder(ReservationPreOrderStatus.CANCELLED)),
+                Optional.of(preOrder(ReservationPreOrderStatus.ACCEPTED)));
+
+        assertPreOrderError(() -> service.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID),
+                PreOrderException.Code.PRE_ORDER_INVALID_STATE);
+        assertPreOrderError(() -> service.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID),
+                PreOrderException.Code.PRE_ORDER_INVALID_STATE);
+        assertPreOrderError(() -> service.declinePreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID, null),
+                PreOrderException.Code.PRE_ORDER_INVALID_STATE);
+        verify(preOrderPort, never()).decide(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verifyNoInteractions(eventPort);
+    }
+
+    @Test
+    void repeatedAcceptIsIdempotentAndStaleVersionConflicts() {
+        ReservationPreOrder submitted = preOrder(ReservationPreOrderStatus.SUBMITTED);
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, RESTAURANT_ID))
+                .willReturn(Optional.of(reservation(ReservationStatus.CONFIRMED, VisitStatus.EXPECTED)));
+        given(preOrderPort.findByReservationId(RESERVATION_ID))
+                .willReturn(Optional.of(preOrder(ReservationPreOrderStatus.ACCEPTED)), Optional.of(submitted));
+        given(preOrderPort.decide(submitted, ReservationPreOrderStatus.ACCEPTED, null, ACTOR_ID, NOW))
+                .willReturn(false);
+
+        service.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID);
+        assertPreOrderError(() -> service.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID),
+                PreOrderException.Code.PRE_ORDER_INVALID_STATE);
+        verifyNoInteractions(eventPort);
+    }
+
+    @Test
+    void preOrderCommandsAreScopedToTheOwnersRestaurant() {
+        UUID otherRestaurant = UUID.randomUUID();
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, otherRestaurant))
+                .willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.acceptPreOrder(RESERVATION_ID, otherRestaurant, ACTOR_ID))
+                .isInstanceOf(ReservationNotFoundException.class);
+        assertThatThrownBy(() -> service.declinePreOrder(RESERVATION_ID, otherRestaurant, ACTOR_ID, null))
+                .isInstanceOf(ReservationNotFoundException.class);
+        verifyNoInteractions(preOrderPort, eventPort);
+    }
+
+    @Test
+    void missingPreOrderIsNotFoundAndLongDeclineReasonIsRejected() {
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, RESTAURANT_ID))
+                .willReturn(Optional.of(reservation(ReservationStatus.CONFIRMED, VisitStatus.EXPECTED)));
+        given(preOrderPort.findByReservationId(RESERVATION_ID)).willReturn(Optional.empty());
+
+        assertPreOrderError(() -> service.acceptPreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID),
+                PreOrderException.Code.PRE_ORDER_NOT_FOUND);
+        assertPreOrderError(() -> service.declinePreOrder(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID, "x".repeat(501)),
+                PreOrderException.Code.PRE_ORDER_INVALID_DECLINE_REASON);
+    }
+
+    @Test
+    void cancellingOrDecliningTheReservationCancelsTheOpenPreOrder() {
+        given(reservationPort.findByIdAndRestaurantIdForUpdate(RESERVATION_ID, RESTAURANT_ID))
+                .willReturn(Optional.of(reservation(ReservationStatus.CONFIRMED, VisitStatus.EXPECTED)),
+                        Optional.of(reservation(ReservationStatus.PENDING, null)));
+        given(slotPort.lockByIdAndRestaurantId(SLOT_ID, RESTAURANT_ID)).willReturn(true);
+        given(slotPort.releaseCapacity(SLOT_ID, 2)).willReturn(true);
+        given(reservationPort.save(org.mockito.ArgumentMatchers.any())).willAnswer(invocation -> invocation.getArgument(0));
+        given(preOrderPort.cancelOpenByReservationId(RESERVATION_ID, NOW)).willReturn(true, false);
+
+        service.cancel(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID, "Closed");
+        service.decline(RESERVATION_ID, RESTAURANT_ID, ACTOR_ID, null);
+
+        ArgumentCaptor<ReservationEvent> events = ArgumentCaptor.forClass(ReservationEvent.class);
+        verify(eventPort, org.mockito.Mockito.times(3)).append(events.capture());
+        assertThat(events.getAllValues()).extracting(ReservationEvent::eventType).containsExactly(
+                ReservationEventType.CANCELLED_BY_RESTAURANT,
+                ReservationEventType.PRE_ORDER_CANCELLED,
+                ReservationEventType.DECLINED);
+        assertThat(events.getAllValues().get(1).createdAt()).isEqualTo(NOW.plusNanos(1_000));
+    }
+
+    private void assertPreOrderError(org.assertj.core.api.ThrowableAssert.ThrowingCallable call,
+            PreOrderException.Code code) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(
+                PreOrderException.class, error -> assertThat(error.code()).isEqualTo(code));
+    }
+
+    private ReservationPreOrder preOrder(ReservationPreOrderStatus status) {
+        return new ReservationPreOrder(
+                UUID.fromString("80000000-0000-0000-0000-000000000001"), RESERVATION_ID, RESTAURANT_ID, status,
+                ReservationPreOrder.PAY_AT_RESTAURANT, new java.math.BigDecimal("85000"), "VND",
+                null, null, null, 3, java.util.List.of());
     }
 
     private Reservation reservation(ReservationStatus status, VisitStatus visitStatus) {

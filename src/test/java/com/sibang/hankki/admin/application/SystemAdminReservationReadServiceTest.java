@@ -36,12 +36,15 @@ class SystemAdminReservationReadServiceTest {
     @Mock
     private SystemAdminRestaurantPort restaurantPort;
 
+    @Mock
+    private com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase preOrderUseCase;
+
     private SystemAdminReservationReadService service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new SystemAdminReservationReadService(queryPort, restaurantPort, "Asia/Ho_Chi_Minh");
+        service = new SystemAdminReservationReadService(queryPort, restaurantPort, preOrderUseCase, "Asia/Ho_Chi_Minh");
     }
 
     @Test

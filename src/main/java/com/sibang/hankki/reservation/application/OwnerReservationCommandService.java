@@ -13,12 +13,16 @@ import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommand
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.OwnerWalkInResult;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
+import com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationProposalPersistencePort;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationEvent;
 import com.sibang.hankki.reservation.domain.model.ReservationEventType;
+import com.sibang.hankki.reservation.domain.model.ReservationPreOrder;
+import com.sibang.hankki.reservation.domain.model.ReservationPreOrderStatus;
 import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.reservation.domain.model.VisitStatus;
+import com.sibang.hankki.restaurant.application.exception.PreOrderException;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotData;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotPort;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettingsPort;
@@ -38,6 +42,7 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
     private final ReservationProposalPersistencePort proposalPersistencePort;
     private final BookingSlotPort bookingSlotPort;
     private final BookingSettingsPort bookingSettingsPort;
+    private final ReservationPreOrderPersistencePort preOrderPersistencePort;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -47,6 +52,7 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
             ReservationProposalPersistencePort proposalPersistencePort,
             BookingSlotPort bookingSlotPort,
             BookingSettingsPort bookingSettingsPort,
+            ReservationPreOrderPersistencePort preOrderPersistencePort,
             ObjectMapper objectMapper,
             Clock clock) {
         this.reservationPersistencePort = reservationPersistencePort;
@@ -54,6 +60,7 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
         this.proposalPersistencePort = proposalPersistencePort;
         this.bookingSlotPort = bookingSlotPort;
         this.bookingSettingsPort = bookingSettingsPort;
+        this.preOrderPersistencePort = preOrderPersistencePort;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -177,10 +184,63 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
         }
         requirePending(reservation);
 
+        Instant now = Instant.now(clock);
         Reservation declined = reservationPersistencePort.save(transition(
                 reservation, ReservationStatus.DECLINED, null));
-        appendEvent(declined, ReservationEventType.DECLINED, actorUserId, reasonMetadata(reason));
+        appendEvent(declined, ReservationEventType.DECLINED, actorUserId, reasonMetadata(reason), now);
+        cancelPreOrder(declined, actorUserId, now);
         return declined;
+    }
+
+    @Override
+    @Transactional
+    public Reservation acceptPreOrder(UUID reservationId, UUID restaurantId, UUID actorUserId) {
+        return decidePreOrder(reservationId, restaurantId, actorUserId, ReservationPreOrderStatus.ACCEPTED, null);
+    }
+
+    @Override
+    @Transactional
+    public Reservation declinePreOrder(UUID reservationId, UUID restaurantId, UUID actorUserId, String reason) {
+        String normalized = reason == null || reason.isBlank() ? null : reason.strip();
+        if (normalized != null && normalized.length() > 500) {
+            throw new PreOrderException(PreOrderException.Code.PRE_ORDER_INVALID_DECLINE_REASON,
+                    "Decline reason must not exceed 500 characters");
+        }
+        return decidePreOrder(
+                reservationId, restaurantId, actorUserId, ReservationPreOrderStatus.DECLINED, normalized);
+    }
+
+    private Reservation decidePreOrder(
+            UUID reservationId,
+            UUID restaurantId,
+            UUID actorUserId,
+            ReservationPreOrderStatus target,
+            String reason) {
+        // Locking the reservation row scopes the command to the owner's restaurant and serializes decisions.
+        Reservation reservation = lock(reservationId, restaurantId);
+        ReservationPreOrder preOrder = preOrderPersistencePort.findByReservationId(reservation.id())
+                .orElseThrow(() -> new PreOrderException(
+                        PreOrderException.Code.PRE_ORDER_NOT_FOUND, "Reservation has no pre-order"));
+        if (preOrder.status() == target) {
+            return reservation;
+        }
+        Instant now = Instant.now(clock);
+        if (preOrder.status() != ReservationPreOrderStatus.SUBMITTED
+                || !preOrderPersistencePort.decide(preOrder, target, reason, actorUserId, now)) {
+            throw new PreOrderException(PreOrderException.Code.PRE_ORDER_INVALID_STATE,
+                    "Pre-order must be SUBMITTED for this transition");
+        }
+        appendEvent(reservation, target == ReservationPreOrderStatus.ACCEPTED
+                ? ReservationEventType.PRE_ORDER_ACCEPTED
+                : ReservationEventType.PRE_ORDER_DECLINED, actorUserId, reasonMetadata(reason), now);
+        return reservation;
+    }
+
+    private void cancelPreOrder(Reservation reservation, UUID actorUserId, Instant now) {
+        if (preOrderPersistencePort.cancelOpenByReservationId(reservation.id(), now)) {
+            appendEvent(reservation, ReservationEventType.PRE_ORDER_CANCELLED, actorUserId, null,
+                    now.plusNanos(1_000));
+        }
     }
 
     @Override
@@ -208,7 +268,8 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
         Reservation cancelled = reservationPersistencePort.save(cancelled(reservation));
         proposalPersistencePort.declinePendingByReservationId(reservation.id(), actorUserId, now);
         appendEvent(cancelled, ReservationEventType.CANCELLED_BY_RESTAURANT,
-                actorUserId, reasonMetadata(cancellationReason));
+                actorUserId, reasonMetadata(cancellationReason), now);
+        cancelPreOrder(cancelled, actorUserId, now);
         return cancelled;
     }
 
