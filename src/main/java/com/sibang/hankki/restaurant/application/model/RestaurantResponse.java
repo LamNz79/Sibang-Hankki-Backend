@@ -34,7 +34,8 @@ public record RestaurantResponse(
         String timezone,
         BookingPolicy bookingPolicy,
         boolean preOrderEnabled,
-        BigDecimal preOrderMinSubtotal) {
+        BigDecimal preOrderMinSubtotal,
+        boolean waitlistEnabled) {
 
     public record GalleryImage(String imageUrl, String imageAlt) {
     }

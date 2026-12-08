@@ -196,7 +196,7 @@ class CreateReservationPreOrderServiceTest {
 
     private void givenPreOrder(PreOrderMode mode, BigDecimal minSubtotal) {
         when(serviceSettingsPort.findByRestaurantId(RESTAURANT_ID))
-                .thenReturn(Optional.of(new RestaurantServiceSettings(RESTAURANT_ID, mode, minSubtotal)));
+                .thenReturn(Optional.of(new RestaurantServiceSettings(RESTAURANT_ID, mode, minSubtotal, false, "A", 3)));
     }
 
     private CreateReservationCommand command(String key, List<PreOrderItem> items) {

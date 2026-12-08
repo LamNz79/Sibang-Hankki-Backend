@@ -58,9 +58,10 @@ class OwnerServiceSettingsControllerTest {
     @Test
     void ownerReadsOwnRestaurantAndOnlyChangesMinSubtotal() throws Exception {
         given(useCase.get(RESTAURANT_ID)).willReturn(new RestaurantServiceSettings(
-                RESTAURANT_ID, PreOrderMode.PAY_AT_RESTAURANT, null));
-        given(useCase.updateMinSubtotal(RESTAURANT_ID, OWNER_ID, new BigDecimal("50000")))
-                .willReturn(new RestaurantServiceSettings(RESTAURANT_ID, PreOrderMode.DISABLED, new BigDecimal("50000")));
+                RESTAURANT_ID, PreOrderMode.PAY_AT_RESTAURANT, null, false, "A", 3));
+        given(useCase.updateForOwner(RESTAURANT_ID, OWNER_ID, new BigDecimal("50000"), null, null))
+                .willReturn(new RestaurantServiceSettings(
+                        RESTAURANT_ID, PreOrderMode.DISABLED, new BigDecimal("50000"), false, "A", 3));
 
         mockMvc.perform(get(PATH).with(session("OWNER")))
                 .andExpect(status().isOk())
@@ -73,7 +74,7 @@ class OwnerServiceSettingsControllerTest {
                 .andExpect(jsonPath("$.preOrderMode").value("DISABLED"))
                 .andExpect(jsonPath("$.preOrderMinSubtotal").value(50000));
 
-        verify(useCase).updateMinSubtotal(RESTAURANT_ID, OWNER_ID, new BigDecimal("50000"));
+        verify(useCase).updateForOwner(RESTAURANT_ID, OWNER_ID, new BigDecimal("50000"), null, null);
     }
 
     @Test

@@ -15,7 +15,8 @@ public class PreOrderException extends RuntimeException {
         PRE_ORDER_INVALID_STATE(Kind.CONFLICT),
         PRE_ORDER_INVALID_DECLINE_REASON(Kind.INVALID),
         PRE_ORDER_NO_AVAILABLE_MENU(Kind.CONFLICT),
-        SERVICE_SETTINGS_INVALID(Kind.INVALID);
+        SERVICE_SETTINGS_INVALID(Kind.INVALID),
+        WAITLIST_ACTIVATION_GATE(Kind.CONFLICT);
 
         private final Kind kind;
 

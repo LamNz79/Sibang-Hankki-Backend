@@ -11,4 +11,7 @@ public interface RestaurantServiceSettingsPort {
     RestaurantServiceSettings save(RestaurantServiceSettings settings, UUID actorUserId);
 
     boolean hasAvailableMenu(UUID restaurantId);
+
+    /** Waitlist activation gate: the restaurant is approved (ACTIVE) and has business hours. */
+    boolean isActiveWithBusinessHours(UUID restaurantId);
 }

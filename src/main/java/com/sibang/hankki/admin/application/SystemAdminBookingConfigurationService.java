@@ -79,10 +79,11 @@ public class SystemAdminBookingConfigurationService implements SystemAdminBookin
 
     @Override
     public RestaurantServiceSettings updateServiceSettings(
-            UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal) {
+            UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal,
+            Boolean waitlistEnabled) {
         requireRestaurant(restaurantId);
         return serviceSettingsUseCase.updateForAdministration(
-                restaurantId, actorUserId, preOrderMode, preOrderMinSubtotal);
+                restaurantId, actorUserId, preOrderMode, preOrderMinSubtotal, waitlistEnabled);
     }
 
     private SystemAdminRestaurantPort.RestaurantProfileData requireRestaurant(UUID restaurantId) {
