@@ -40,7 +40,7 @@ class RestaurantServiceSettingsServiceTest {
         when(port.hasAvailableMenu(RESTAURANT_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.updateForAdministration(
-                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, null))
+                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, null, null))
                 .isInstanceOfSatisfying(PreOrderException.class, error ->
                         assertThat(error.code()).isEqualTo(PreOrderException.Code.PRE_ORDER_NO_AVAILABLE_MENU));
         verify(port, never()).save(any(), any());
@@ -52,9 +52,9 @@ class RestaurantServiceSettingsServiceTest {
         when(port.save(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThat(service.updateForAdministration(
-                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000")).preOrderEnabled())
+                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000"), null).preOrderEnabled())
                 .isTrue();
-        assertThat(service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, PreOrderMode.DISABLED, null)
+        assertThat(service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, PreOrderMode.DISABLED, null, null)
                 .preOrderEnabled()).isFalse();
     }
 
@@ -64,7 +64,7 @@ class RestaurantServiceSettingsServiceTest {
                 RestaurantServiceSettings.defaults(RESTAURANT_ID)));
         when(port.save(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        RestaurantServiceSettings updated = service.updateMinSubtotal(RESTAURANT_ID, ACTOR_ID, new BigDecimal("50000"));
+        RestaurantServiceSettings updated = service.updateForOwner(RESTAURANT_ID, ACTOR_ID, new BigDecimal("50000"), null, null);
 
         assertThat(updated.preOrderMode()).isEqualTo(PreOrderMode.DISABLED);
         assertThat(updated.preOrderMinSubtotal()).isEqualByComparingTo("50000");
@@ -72,11 +72,11 @@ class RestaurantServiceSettingsServiceTest {
 
     @Test
     void rejectsNegativeOrOverPreciseMinimumAndMissingMode() {
-        assertThatThrownBy(() -> service.updateMinSubtotal(RESTAURANT_ID, ACTOR_ID, new BigDecimal("-1")))
+        assertThatThrownBy(() -> service.updateForOwner(RESTAURANT_ID, ACTOR_ID, new BigDecimal("-1"), null, null))
                 .isInstanceOf(PreOrderException.class);
-        assertThatThrownBy(() -> service.updateMinSubtotal(RESTAURANT_ID, ACTOR_ID, new BigDecimal("1.001")))
+        assertThatThrownBy(() -> service.updateForOwner(RESTAURANT_ID, ACTOR_ID, new BigDecimal("1.001"), null, null))
                 .isInstanceOf(PreOrderException.class);
-        assertThatThrownBy(() -> service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, null, null))
+        assertThatThrownBy(() -> service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, null, null, null))
                 .isInstanceOf(PreOrderException.class);
         verify(port, never()).save(any(), any());
     }

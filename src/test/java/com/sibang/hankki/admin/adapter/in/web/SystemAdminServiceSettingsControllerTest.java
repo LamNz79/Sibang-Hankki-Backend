@@ -59,9 +59,9 @@ class SystemAdminServiceSettingsControllerTest {
     @Test
     void adminEnablesPreOrderForAnyRestaurant() throws Exception {
         given(useCase.updateServiceSettings(
-                RESTAURANT_ID, ADMIN_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000")))
+                RESTAURANT_ID, ADMIN_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000"), null))
                 .willReturn(new RestaurantServiceSettings(
-                        RESTAURANT_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000")));
+                        RESTAURANT_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000"), false, "A", 3));
         given(useCase.getServiceSettings(RESTAURANT_ID)).willReturn(RestaurantServiceSettings.defaults(RESTAURANT_ID));
 
         mockMvc.perform(get(PATH).with(session("ADMIN")))
@@ -78,7 +78,7 @@ class SystemAdminServiceSettingsControllerTest {
 
     @Test
     void activationGateFailureReturnsCode() throws Exception {
-        given(useCase.updateServiceSettings(RESTAURANT_ID, ADMIN_ID, PreOrderMode.PAY_AT_RESTAURANT, null))
+        given(useCase.updateServiceSettings(RESTAURANT_ID, ADMIN_ID, PreOrderMode.PAY_AT_RESTAURANT, null, null))
                 .willThrow(new PreOrderException(PreOrderException.Code.PRE_ORDER_NO_AVAILABLE_MENU, "No menu"));
 
         mockMvc.perform(put(PATH).with(session("ADMIN")).with(csrf())

@@ -27,23 +27,34 @@ public class OwnerServiceSettingsController {
         return ServiceSettingsResponse.from(useCase.get(user.restaurantId()));
     }
 
-    /** Owners may only change the minimum subtotal; preOrderMode is admin-only and ignored here. */
+    /**
+     * Owners may change the minimum subtotal and the waitlist prefix / max calls;
+     * preOrderMode and waitlistEnabled are admin-only and ignored here.
+     */
     @PutMapping
     public ServiceSettingsResponse update(
             @RequestBody OwnerServiceSettingsRequest request, @AuthenticationPrincipal SessionUser user) {
-        return ServiceSettingsResponse.from(
-                useCase.updateMinSubtotal(user.restaurantId(), user.id(), request.preOrderMinSubtotal()));
+        return ServiceSettingsResponse.from(useCase.updateForOwner(
+                user.restaurantId(), user.id(), request.preOrderMinSubtotal(),
+                request.waitlistQueuePrefix(), request.waitlistMaxCalls()));
     }
 
-    public record OwnerServiceSettingsRequest(BigDecimal preOrderMinSubtotal) {
+    public record OwnerServiceSettingsRequest(
+            BigDecimal preOrderMinSubtotal, String waitlistQueuePrefix, Integer waitlistMaxCalls) {
     }
 
     public record ServiceSettingsResponse(
-            PreOrderMode preOrderMode, boolean preOrderEnabled, BigDecimal preOrderMinSubtotal) {
+            PreOrderMode preOrderMode,
+            boolean preOrderEnabled,
+            BigDecimal preOrderMinSubtotal,
+            boolean waitlistEnabled,
+            String waitlistQueuePrefix,
+            int waitlistMaxCalls) {
 
         public static ServiceSettingsResponse from(RestaurantServiceSettings settings) {
             return new ServiceSettingsResponse(
-                    settings.preOrderMode(), settings.preOrderEnabled(), settings.preOrderMinSubtotal());
+                    settings.preOrderMode(), settings.preOrderEnabled(), settings.preOrderMinSubtotal(),
+                    settings.waitlistEnabled(), settings.waitlistQueuePrefix(), settings.waitlistMaxCalls());
         }
     }
 }

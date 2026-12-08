@@ -158,7 +158,8 @@ public class RestaurantCatalogService implements RestaurantCatalogUseCase {
                                 .orElse(null)
                         : null,
                 services.preOrderEnabled(),
-                services.preOrderMinSubtotal());
+                services.preOrderMinSubtotal(),
+                services.waitlistEnabled());
     }
 
     private RestaurantResponse.BookingPolicy publicBookingPolicy(BookingSettings settings) {

@@ -9,9 +9,16 @@ public interface RestaurantServiceSettingsUseCase {
 
     RestaurantServiceSettings get(UUID restaurantId);
 
-    /** Owner scope: only the pre-order minimum subtotal is editable. */
-    RestaurantServiceSettings updateMinSubtotal(UUID restaurantId, UUID actorUserId, BigDecimal preOrderMinSubtotal);
+    /**
+     * Owner scope: the pre-order minimum subtotal and the waitlist queue prefix / max calls.
+     * A null waitlist value keeps the current one.
+     */
+    RestaurantServiceSettings updateForOwner(
+            UUID restaurantId, UUID actorUserId, BigDecimal preOrderMinSubtotal,
+            String waitlistQueuePrefix, Integer waitlistMaxCalls);
 
+    /** A null waitlistEnabled keeps the current value. */
     RestaurantServiceSettings updateForAdministration(
-            UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal);
+            UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal,
+            Boolean waitlistEnabled);
 }
