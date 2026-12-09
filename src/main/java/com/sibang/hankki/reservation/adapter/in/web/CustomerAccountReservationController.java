@@ -2,6 +2,8 @@ package com.sibang.hankki.reservation.adapter.in.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sibang.hankki.auth.SessionUser;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase.ReservationCouponView;
 import com.sibang.hankki.reservation.application.port.in.CustomerAccountReservationUseCase;
 import com.sibang.hankki.reservation.application.port.in.CustomerAccountReservationUseCase.CustomerAccountReservation;
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase;
@@ -28,24 +30,28 @@ public class CustomerAccountReservationController {
     private final CustomerAccountReservationUseCase useCase;
     private final ReservationProposalUseCase proposalUseCase;
     private final ReservationPreOrderUseCase preOrderUseCase;
+    private final ReservationCouponUseCase couponUseCase;
 
     public CustomerAccountReservationController(
             CustomerAccountReservationUseCase useCase,
             ReservationProposalUseCase proposalUseCase,
-            ReservationPreOrderUseCase preOrderUseCase) {
+            ReservationPreOrderUseCase preOrderUseCase,
+            ReservationCouponUseCase couponUseCase) {
         this.useCase = useCase;
         this.proposalUseCase = proposalUseCase;
         this.preOrderUseCase = preOrderUseCase;
+        this.couponUseCase = couponUseCase;
     }
 
     @GetMapping
     public List<CustomerAccountReservationResponse> findAll(@AuthenticationPrincipal SessionUser user) {
         List<CustomerAccountReservation> views = useCase.findAccountReservations(user.id());
-        Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(
-                views.stream().map(view -> view.reservation().id()).toList());
+        List<UUID> ids = views.stream().map(view -> view.reservation().id()).toList();
+        Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(ids);
+        Map<UUID, ReservationCouponView> coupons = couponUseCase.findAll(ids);
         return views.stream()
                 .map(view -> CustomerAccountReservationResponse.from(
-                        view, null, preOrders.get(view.reservation().id())))
+                        view, null, preOrders.get(view.reservation().id()), coupons.get(view.reservation().id())))
                 .toList();
     }
 
@@ -56,7 +62,8 @@ public class CustomerAccountReservationController {
     private CustomerAccountReservationResponse response(
             CustomerAccountReservation view, ReservationProposal proposal) {
         return CustomerAccountReservationResponse.from(
-                view, proposal, preOrderUseCase.find(view.reservation().id()).orElse(null));
+                view, proposal, preOrderUseCase.find(view.reservation().id()).orElse(null),
+                couponUseCase.find(view.reservation().id()).orElse(null));
     }
 
     @GetMapping("/{id}")
@@ -138,10 +145,14 @@ public class CustomerAccountReservationController {
             Instant createdAt,
             Instant updatedAt,
             @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal,
-            PreOrderView preOrder) {
+            PreOrderView preOrder,
+            ReservationCouponView coupon) {
 
         private static CustomerAccountReservationResponse from(
-                CustomerAccountReservation view, ReservationProposal proposal, PreOrderView preOrder) {
+                CustomerAccountReservation view,
+                ReservationProposal proposal,
+                PreOrderView preOrder,
+                ReservationCouponView coupon) {
             Reservation reservation = view.reservation();
             return new CustomerAccountReservationResponse(
                     reservation.id(),
@@ -159,7 +170,8 @@ public class CustomerAccountReservationController {
                     reservation.createdAt(),
                     reservation.updatedAt(),
                     AlternativeProposalResponse.from(proposal),
-                    preOrder);
+                    preOrder,
+                    coupon);
         }
     }
 }

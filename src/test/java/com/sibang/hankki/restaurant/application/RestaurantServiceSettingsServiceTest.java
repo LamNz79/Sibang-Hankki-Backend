@@ -40,7 +40,7 @@ class RestaurantServiceSettingsServiceTest {
         when(port.hasAvailableMenu(RESTAURANT_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.updateForAdministration(
-                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, null, null))
+                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, null, null, null))
                 .isInstanceOfSatisfying(PreOrderException.class, error ->
                         assertThat(error.code()).isEqualTo(PreOrderException.Code.PRE_ORDER_NO_AVAILABLE_MENU));
         verify(port, never()).save(any(), any());
@@ -52,9 +52,9 @@ class RestaurantServiceSettingsServiceTest {
         when(port.save(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThat(service.updateForAdministration(
-                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000"), null).preOrderEnabled())
+                RESTAURANT_ID, ACTOR_ID, PreOrderMode.PAY_AT_RESTAURANT, new BigDecimal("150000"), null, null).preOrderEnabled())
                 .isTrue();
-        assertThat(service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, PreOrderMode.DISABLED, null, null)
+        assertThat(service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, PreOrderMode.DISABLED, null, null, null)
                 .preOrderEnabled()).isFalse();
     }
 
@@ -76,7 +76,7 @@ class RestaurantServiceSettingsServiceTest {
                 .isInstanceOf(PreOrderException.class);
         assertThatThrownBy(() -> service.updateForOwner(RESTAURANT_ID, ACTOR_ID, new BigDecimal("1.001"), null, null))
                 .isInstanceOf(PreOrderException.class);
-        assertThatThrownBy(() -> service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, null, null, null))
+        assertThatThrownBy(() -> service.updateForAdministration(RESTAURANT_ID, ACTOR_ID, null, null, null, null))
                 .isInstanceOf(PreOrderException.class);
         verify(port, never()).save(any(), any());
     }

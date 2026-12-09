@@ -5,6 +5,7 @@ import com.sibang.hankki.auth.OwnerSessionUserDetailsService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -45,9 +46,12 @@ public class SecurityConfig {
                         .requestMatchers("/api/customer/profile").hasRole("CUSTOMER")
                         .requestMatchers("/api/customer/member-token", "/api/customer/waitlist/**")
                         .hasRole("CUSTOMER")
+                        .requestMatchers("/api/customer/coupons", "/api/customer/coupons/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/venue/**").hasAnyRole("OWNER", "STAFF")
                         .requestMatchers("/api/owner/settings/**").hasRole("OWNER")
                         .requestMatchers("/api/owner/menu/**", "/api/owner/media/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/owner/coupons").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/owner/coupons/*").hasRole("OWNER")
                         .requestMatchers("/api/owner/**").hasAnyRole("OWNER", "STAFF")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().permitAll())

@@ -1,6 +1,8 @@
 package com.sibang.hankki.reservation.adapter.in.web;
 
 import com.sibang.hankki.auth.SessionUser;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase.ReservationCouponView;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.OwnerWalkInCommand;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase;
@@ -33,26 +35,31 @@ public class OwnerReservationController {
     private final OwnerReservationCommandUseCase commandUseCase;
     private final ReservationProposalUseCase proposalUseCase;
     private final ReservationPreOrderUseCase preOrderUseCase;
+    private final ReservationCouponUseCase couponUseCase;
 
     public OwnerReservationController(
             OwnerReservationReadUseCase readUseCase,
             OwnerReservationCommandUseCase commandUseCase,
             ReservationProposalUseCase proposalUseCase,
-            ReservationPreOrderUseCase preOrderUseCase) {
+            ReservationPreOrderUseCase preOrderUseCase,
+            ReservationCouponUseCase couponUseCase) {
         this.readUseCase = readUseCase;
         this.commandUseCase = commandUseCase;
         this.proposalUseCase = proposalUseCase;
         this.preOrderUseCase = preOrderUseCase;
+        this.couponUseCase = couponUseCase;
     }
 
     @GetMapping
     public List<OwnerReservationResponse> findAll(@AuthenticationPrincipal SessionUser user) {
         String timeZone = readUseCase.restaurantTimezone(user.restaurantId());
         List<Reservation> reservations = readUseCase.findAll(user.restaurantId());
-        Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(reservations.stream().map(Reservation::id).toList());
+        List<UUID> ids = reservations.stream().map(Reservation::id).toList();
+        Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(ids);
+        Map<UUID, ReservationCouponView> coupons = couponUseCase.findAll(ids);
         return reservations.stream()
                 .map(reservation -> OwnerReservationResponse.from(
-                        reservation, null, preOrders.get(reservation.id()), timeZone))
+                        reservation, null, preOrders.get(reservation.id()), coupons.get(reservation.id()), timeZone))
                 .toList();
     }
 
@@ -86,6 +93,7 @@ public class OwnerReservationController {
         return OwnerReservationPageResponse.from(
                 result,
                 preOrderUseCase.findAll(result.items().stream().map(Reservation::id).toList()),
+                couponUseCase.findAll(result.items().stream().map(Reservation::id).toList()),
                 readUseCase.restaurantTimezone(user.restaurantId()));
     }
 
@@ -193,6 +201,7 @@ public class OwnerReservationController {
             Reservation reservation, ReservationProposal proposal, SessionUser user) {
         return OwnerReservationResponse.from(
                 reservation, proposal, preOrderUseCase.find(reservation.id()).orElse(null),
+                couponUseCase.find(reservation.id()).orElse(null),
                 readUseCase.restaurantTimezone(user.restaurantId()));
     }
 

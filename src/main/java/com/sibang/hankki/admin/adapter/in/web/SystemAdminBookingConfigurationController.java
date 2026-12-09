@@ -84,11 +84,12 @@ public class SystemAdminBookingConfigurationController {
             @AuthenticationPrincipal SessionUser user) {
         return ServiceSettingsResponse.from(useCase.updateServiceSettings(
                 restaurantId, user.id(), request.preOrderMode(), request.preOrderMinSubtotal(),
-                request.waitlistEnabled()));
+                request.waitlistEnabled(), request.platformCouponsEnabled()));
     }
 
     public record ServiceSettingsRequest(
-            PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal, Boolean waitlistEnabled) {
+            PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal, Boolean waitlistEnabled,
+            Boolean platformCouponsEnabled) {
     }
 
     public record BookingSettingsRequest(

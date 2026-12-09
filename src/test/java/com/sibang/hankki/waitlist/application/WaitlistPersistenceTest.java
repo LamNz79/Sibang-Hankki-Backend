@@ -276,17 +276,17 @@ class WaitlistPersistenceTest {
         // No business hours: the gate refuses.
         jdbc.update("delete from restaurant_business_hours where restaurant_id = ?", off.id);
         assertThatThrownBy(() -> settings.updateForAdministration(
-                off.id, null, PreOrderMode.DISABLED, null, true))
+                off.id, null, PreOrderMode.DISABLED, null, true, null))
                 .isInstanceOfSatisfying(PreOrderException.class, error ->
                         assertThat(error.code()).isEqualTo(PreOrderException.Code.WAITLIST_ACTIVATION_GATE));
         // Business hours but not approved: still refused.
         businessHours(off.id);
         jdbc.update("update restaurants set approval_status = 'PENDING' where id = ?", off.id);
         assertThatThrownBy(() -> settings.updateForAdministration(
-                off.id, null, PreOrderMode.DISABLED, null, true)).isInstanceOf(PreOrderException.class);
+                off.id, null, PreOrderMode.DISABLED, null, true, null)).isInstanceOf(PreOrderException.class);
 
         jdbc.update("update restaurants set approval_status = 'ACTIVE' where id = ?", off.id);
-        assertThat(settings.updateForAdministration(off.id, null, PreOrderMode.DISABLED, null, true)
+        assertThat(settings.updateForAdministration(off.id, null, PreOrderMode.DISABLED, null, true, null)
                 .waitlistEnabled()).isTrue();
         // Owner settings stay editable and never flip the switch.
         assertThat(settings.updateForOwner(off.id, null, null, "B", 5).waitlistEnabled()).isTrue();

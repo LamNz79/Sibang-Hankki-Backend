@@ -1,6 +1,7 @@
 package com.sibang.hankki.reservation.adapter.in.web;
 
 import com.sibang.hankki.auth.SessionUser;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase;
 import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase;
@@ -17,14 +18,17 @@ public class OwnerCheckInController {
     private final OwnerReservationCommandUseCase useCase;
     private final OwnerReservationReadUseCase readUseCase;
     private final ReservationPreOrderUseCase preOrderUseCase;
+    private final ReservationCouponUseCase couponUseCase;
 
     public OwnerCheckInController(
             OwnerReservationCommandUseCase useCase,
             OwnerReservationReadUseCase readUseCase,
-            ReservationPreOrderUseCase preOrderUseCase) {
+            ReservationPreOrderUseCase preOrderUseCase,
+            ReservationCouponUseCase couponUseCase) {
         this.useCase = useCase;
         this.readUseCase = readUseCase;
         this.preOrderUseCase = preOrderUseCase;
+        this.couponUseCase = couponUseCase;
     }
 
     @PostMapping
@@ -34,6 +38,7 @@ public class OwnerCheckInController {
         var reservation = useCase.checkIn(request.checkInToken(), user.restaurantId(), user.id());
         return OwnerReservationResponse.from(
                 reservation, null, preOrderUseCase.find(reservation.id()).orElse(null),
+                couponUseCase.find(reservation.id()).orElse(null),
                 readUseCase.restaurantTimezone(user.restaurantId()));
     }
 

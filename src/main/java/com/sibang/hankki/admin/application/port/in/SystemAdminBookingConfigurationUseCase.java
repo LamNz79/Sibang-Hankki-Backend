@@ -28,5 +28,5 @@ public interface SystemAdminBookingConfigurationUseCase {
 
     RestaurantServiceSettings updateServiceSettings(
             UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal,
-            Boolean waitlistEnabled);
+            Boolean waitlistEnabled, Boolean platformCouponsEnabled);
 }

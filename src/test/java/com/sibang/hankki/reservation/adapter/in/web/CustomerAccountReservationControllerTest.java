@@ -56,6 +56,9 @@ class CustomerAccountReservationControllerTest {
     private ReservationProposalUseCase proposalUseCase;
     @MockitoBean
     private com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase preOrderUseCase;
+
+    @MockitoBean
+    private com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase couponUseCase;
     @MockitoBean
     private UserAuthenticationRepository userRepository;
 

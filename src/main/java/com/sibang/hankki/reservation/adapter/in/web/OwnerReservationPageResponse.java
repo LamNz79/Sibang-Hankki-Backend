@@ -1,6 +1,7 @@
 package com.sibang.hankki.reservation.adapter.in.web;
 
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase.OwnerReservationPage;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase.ReservationCouponView;
 import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import java.util.List;
 import java.util.Map;
@@ -15,11 +16,15 @@ public record OwnerReservationPageResponse(
         Summary summary) {
 
     static OwnerReservationPageResponse from(
-            OwnerReservationPage result, Map<UUID, PreOrderView> preOrders, String restaurantTimezone) {
+            OwnerReservationPage result,
+            Map<UUID, PreOrderView> preOrders,
+            Map<UUID, ReservationCouponView> coupons,
+            String restaurantTimezone) {
         return new OwnerReservationPageResponse(
                 result.items().stream()
                         .map(reservation -> OwnerReservationResponse.from(
-                                reservation, null, preOrders.get(reservation.id()), restaurantTimezone))
+                                reservation, null, preOrders.get(reservation.id()), coupons.get(reservation.id()),
+                                restaurantTimezone))
                         .toList(),
                 result.page(),
                 result.size(),
