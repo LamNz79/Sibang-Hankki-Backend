@@ -40,11 +40,28 @@ public class ReservationPersistenceAdapter implements ReservationPersistencePort
                 "select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, idempotencyKey);
     }
 
+    // Every reservation transition goes through save(): an APPLIED coupon is released once the reservation
+    // ends (cancelled, declined, expired, no-show) or moves outside the coupon's validity window.
+    private static final String RELEASE_INAPPLICABLE_COUPON = """
+            update coupon_redemptions cr
+            set status = 'RELEASED', released_at = current_timestamp,
+                release_reason = case
+                    when res.status in ('CANCELLED', 'DECLINED', 'EXPIRED') then 'RESERVATION_' || res.status
+                    when res.visit_status = 'NO_SHOW' then 'RESERVATION_NO_SHOW'
+                    else 'RESCHEDULED_OUTSIDE_VALIDITY' end
+            from reservations res, issued_coupons ic, coupon_rules r
+            where cr.reservation_id = ? and cr.status = 'APPLIED' and res.id = cr.reservation_id
+              and ic.id = cr.issued_coupon_id and r.id = ic.rule_id
+              and (res.status in ('CANCELLED', 'DECLINED', 'EXPIRED') or res.visit_status = 'NO_SHOW'
+                   or res.starts_at < r.valid_from or res.starts_at >= r.valid_until)
+            """;
+
     @Override
     public Reservation save(Reservation reservation) {
         ReservationEntity saved = repository.findById(reservation.id())
                 .map(existing -> update(existing, reservation))
                 .orElseGet(() -> repository.saveAndFlush(new ReservationEntity(reservation)));
+        jdbcTemplate.update(RELEASE_INAPPLICABLE_COUPON, reservation.id());
         return toReservation(saved);
     }
 

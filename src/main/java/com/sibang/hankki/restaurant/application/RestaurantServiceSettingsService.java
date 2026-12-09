@@ -45,14 +45,14 @@ public class RestaurantServiceSettingsService implements RestaurantServiceSettin
         }
         return port.save(new RestaurantServiceSettings(
                 restaurantId, current.preOrderMode(), validMinSubtotal(preOrderMinSubtotal),
-                current.waitlistEnabled(), prefix, maxCalls), actorUserId);
+                current.waitlistEnabled(), prefix, maxCalls, current.platformCouponsEnabled()), actorUserId);
     }
 
     @Override
     @Transactional
     public RestaurantServiceSettings updateForAdministration(
             UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal,
-            Boolean waitlistEnabled) {
+            Boolean waitlistEnabled, Boolean platformCouponsEnabled) {
         if (preOrderMode == null) {
             throw new PreOrderException(Code.SERVICE_SETTINGS_INVALID, "preOrderMode is required");
         }
@@ -68,7 +68,8 @@ public class RestaurantServiceSettingsService implements RestaurantServiceSettin
                     "Waitlist needs an approved (ACTIVE) restaurant with business hours");
         }
         return port.save(new RestaurantServiceSettings(restaurantId, preOrderMode, minSubtotal, waitlist,
-                current.waitlistQueuePrefix(), current.waitlistMaxCalls()), actorUserId);
+                current.waitlistQueuePrefix(), current.waitlistMaxCalls(),
+                platformCouponsEnabled == null ? current.platformCouponsEnabled() : platformCouponsEnabled), actorUserId);
     }
 
     private BigDecimal validMinSubtotal(BigDecimal value) {

@@ -21,7 +21,7 @@ public class RestaurantServiceSettingsPersistenceAdapter implements RestaurantSe
     public Optional<RestaurantServiceSettings> findByRestaurantId(UUID restaurantId) {
         return jdbc.query("""
                 select restaurant_id, pre_order_mode, pre_order_min_subtotal,
-                       waitlist_enabled, waitlist_queue_prefix, waitlist_max_calls
+                       waitlist_enabled, waitlist_queue_prefix, waitlist_max_calls, platform_coupons_enabled
                 from restaurant_service_settings where restaurant_id = ?
                 """, (rs, row) -> new RestaurantServiceSettings(
                         rs.getObject("restaurant_id", UUID.class),
@@ -29,7 +29,8 @@ public class RestaurantServiceSettingsPersistenceAdapter implements RestaurantSe
                         rs.getBigDecimal("pre_order_min_subtotal"),
                         rs.getBoolean("waitlist_enabled"),
                         rs.getString("waitlist_queue_prefix"),
-                        rs.getInt("waitlist_max_calls")), restaurantId)
+                        rs.getInt("waitlist_max_calls"),
+                        rs.getBoolean("platform_coupons_enabled")), restaurantId)
                 .stream().findFirst();
     }
 
@@ -38,18 +39,20 @@ public class RestaurantServiceSettingsPersistenceAdapter implements RestaurantSe
         jdbc.update("""
                 insert into restaurant_service_settings
                     (restaurant_id, pre_order_mode, pre_order_min_subtotal,
-                     waitlist_enabled, waitlist_queue_prefix, waitlist_max_calls, updated_by)
-                values (?, ?, ?, ?, ?, ?, ?)
+                     waitlist_enabled, waitlist_queue_prefix, waitlist_max_calls, platform_coupons_enabled, updated_by)
+                values (?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (restaurant_id) do update set
                     pre_order_mode = excluded.pre_order_mode,
                     pre_order_min_subtotal = excluded.pre_order_min_subtotal,
                     waitlist_enabled = excluded.waitlist_enabled,
                     waitlist_queue_prefix = excluded.waitlist_queue_prefix,
                     waitlist_max_calls = excluded.waitlist_max_calls,
+                    platform_coupons_enabled = excluded.platform_coupons_enabled,
                     updated_by = excluded.updated_by,
                     updated_at = current_timestamp
                 """, settings.restaurantId(), settings.preOrderMode().name(), settings.preOrderMinSubtotal(),
                 settings.waitlistEnabled(), settings.waitlistQueuePrefix(), settings.waitlistMaxCalls(),
+                settings.platformCouponsEnabled(),
                 actorUserId);
         return settings;
     }

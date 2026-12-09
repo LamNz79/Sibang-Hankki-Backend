@@ -1,6 +1,7 @@
 package com.sibang.hankki.reservation.adapter.in.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.sibang.hankki.coupon.application.port.in.ReservationCouponUseCase.ReservationCouponView;
 import com.sibang.hankki.reservation.application.port.in.ReservationPreOrderUseCase.PreOrderView;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationProposal;
@@ -24,10 +25,15 @@ public record OwnerReservationResponse(
         Instant createdAt,
         Instant updatedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal,
-        PreOrderView preOrder) {
+        PreOrderView preOrder,
+        ReservationCouponView coupon) {
 
     static OwnerReservationResponse from(
-            Reservation reservation, ReservationProposal proposal, PreOrderView preOrder, String restaurantTimezone) {
+            Reservation reservation,
+            ReservationProposal proposal,
+            PreOrderView preOrder,
+            ReservationCouponView coupon,
+            String restaurantTimezone) {
         return new OwnerReservationResponse(
                 reservation.id(),
                 reservation.reference(),
@@ -45,6 +51,7 @@ public record OwnerReservationResponse(
                 reservation.createdAt(),
                 reservation.updatedAt(),
                 AlternativeProposalResponse.from(proposal),
-                preOrder);
+                preOrder,
+                coupon);
     }
 }

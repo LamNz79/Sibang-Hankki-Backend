@@ -17,8 +17,8 @@ public interface RestaurantServiceSettingsUseCase {
             UUID restaurantId, UUID actorUserId, BigDecimal preOrderMinSubtotal,
             String waitlistQueuePrefix, Integer waitlistMaxCalls);
 
-    /** A null waitlistEnabled keeps the current value. */
+    /** A null waitlistEnabled or platformCouponsEnabled keeps the current value. */
     RestaurantServiceSettings updateForAdministration(
             UUID restaurantId, UUID actorUserId, PreOrderMode preOrderMode, BigDecimal preOrderMinSubtotal,
-            Boolean waitlistEnabled);
+            Boolean waitlistEnabled, Boolean platformCouponsEnabled);
 }

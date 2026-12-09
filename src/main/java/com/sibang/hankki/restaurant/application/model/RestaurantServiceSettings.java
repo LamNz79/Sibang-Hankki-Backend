@@ -10,10 +10,11 @@ public record RestaurantServiceSettings(
         BigDecimal preOrderMinSubtotal,
         boolean waitlistEnabled,
         String waitlistQueuePrefix,
-        int waitlistMaxCalls) {
+        int waitlistMaxCalls,
+        boolean platformCouponsEnabled) {
 
     public static RestaurantServiceSettings defaults(UUID restaurantId) {
-        return new RestaurantServiceSettings(restaurantId, PreOrderMode.DISABLED, null, false, "A", 3);
+        return new RestaurantServiceSettings(restaurantId, PreOrderMode.DISABLED, null, false, "A", 3, false);
     }
 
     public boolean preOrderEnabled() {

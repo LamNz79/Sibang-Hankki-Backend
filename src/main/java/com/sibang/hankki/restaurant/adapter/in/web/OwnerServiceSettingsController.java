@@ -49,12 +49,14 @@ public class OwnerServiceSettingsController {
             BigDecimal preOrderMinSubtotal,
             boolean waitlistEnabled,
             String waitlistQueuePrefix,
-            int waitlistMaxCalls) {
+            int waitlistMaxCalls,
+            boolean platformCouponsEnabled) {
 
         public static ServiceSettingsResponse from(RestaurantServiceSettings settings) {
             return new ServiceSettingsResponse(
                     settings.preOrderMode(), settings.preOrderEnabled(), settings.preOrderMinSubtotal(),
-                    settings.waitlistEnabled(), settings.waitlistQueuePrefix(), settings.waitlistMaxCalls());
+                    settings.waitlistEnabled(), settings.waitlistQueuePrefix(), settings.waitlistMaxCalls(),
+                    settings.platformCouponsEnabled());
         }
     }
 }

@@ -95,7 +95,7 @@ class ReservationPreOrderPersistenceTest {
                 phoId, restaurantId);
         jdbc.update("insert into menus (id, restaurant_id, name, price) values (?, ?, 'Other pho', 1000)",
                 foreignMenuId, otherRestaurantId);
-        serviceSettingsService.updateForAdministration(restaurantId, null, PreOrderMode.PAY_AT_RESTAURANT, null, null);
+        serviceSettingsService.updateForAdministration(restaurantId, null, PreOrderMode.PAY_AT_RESTAURANT, null, null, null);
     }
 
     @AfterEach
@@ -204,11 +204,11 @@ class ReservationPreOrderPersistenceTest {
     void activationGateIgnoresDeletedAndUnavailableMenus() {
         jdbc.update("update menus set is_available = false where id = ?", foreignMenuId);
         assertThatThrownBy(() -> serviceSettingsService.updateForAdministration(
-                otherRestaurantId, null, PreOrderMode.PAY_AT_RESTAURANT, null, null))
+                otherRestaurantId, null, PreOrderMode.PAY_AT_RESTAURANT, null, null, null))
                 .isInstanceOf(PreOrderException.class);
         jdbc.update("update menus set is_available = true, deleted_at = current_timestamp where id = ?", foreignMenuId);
         assertThatThrownBy(() -> serviceSettingsService.updateForAdministration(
-                otherRestaurantId, null, PreOrderMode.PAY_AT_RESTAURANT, null, null))
+                otherRestaurantId, null, PreOrderMode.PAY_AT_RESTAURANT, null, null, null))
                 .isInstanceOf(PreOrderException.class);
         assertThat(serviceSettingsService.get(otherRestaurantId).preOrderEnabled()).isFalse();
     }

@@ -58,10 +58,10 @@ class OwnerServiceSettingsControllerTest {
     @Test
     void ownerReadsOwnRestaurantAndOnlyChangesMinSubtotal() throws Exception {
         given(useCase.get(RESTAURANT_ID)).willReturn(new RestaurantServiceSettings(
-                RESTAURANT_ID, PreOrderMode.PAY_AT_RESTAURANT, null, false, "A", 3));
+                RESTAURANT_ID, PreOrderMode.PAY_AT_RESTAURANT, null, false, "A", 3, false));
         given(useCase.updateForOwner(RESTAURANT_ID, OWNER_ID, new BigDecimal("50000"), null, null))
                 .willReturn(new RestaurantServiceSettings(
-                        RESTAURANT_ID, PreOrderMode.DISABLED, new BigDecimal("50000"), false, "A", 3));
+                        RESTAURANT_ID, PreOrderMode.DISABLED, new BigDecimal("50000"), false, "A", 3, false));
 
         mockMvc.perform(get(PATH).with(session("OWNER")))
                 .andExpect(status().isOk())
