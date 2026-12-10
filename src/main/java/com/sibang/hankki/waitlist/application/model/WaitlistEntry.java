@@ -29,5 +29,6 @@ public record WaitlistEntry(
         String requestFingerprint,
         int version,
         Instant createdAt,
-        int partiesAhead) {
+        int partiesAhead,
+        UUID reservationId) {
 }

@@ -13,6 +13,7 @@ import com.sibang.hankki.waitlist.application.port.in.MemberTokenUseCase;
 import com.sibang.hankki.waitlist.application.port.in.WaitlistUseCase;
 import com.sibang.hankki.waitlist.application.port.in.WaitlistUseCase.RegistrationCommand;
 import com.sibang.hankki.waitlist.domain.model.WaitlistStatus;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,6 +21,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -81,6 +83,10 @@ class WaitlistPersistenceTest {
             jdbc.update("delete from waitlist_events where entry_id in "
                     + "(select id from waitlist_entries where restaurant_id = ?)", restaurant);
             jdbc.update("delete from waitlist_entries where restaurant_id = ?", restaurant);
+            jdbc.update("delete from reservation_events where reservation_id in "
+                    + "(select id from reservations where restaurant_id = ?)", restaurant);
+            jdbc.update("delete from reservations where restaurant_id = ?", restaurant);
+            jdbc.update("delete from booking_slots where restaurant_id = ?", restaurant);
             jdbc.update("delete from restaurant_service_settings where restaurant_id = ?", restaurant);
             jdbc.update("delete from restaurant_business_hours where restaurant_id = ?", restaurant);
         }
@@ -294,6 +300,101 @@ class WaitlistPersistenceTest {
     }
 
     @Test
+    void guestNameIsTrimmedValidatedAndOnlyKeptForPhone() {
+        WaitlistEntry named = waitlist.register(a.slug, a.staff, a.id,
+                phoneCommand("named", 2, "0901111111", "  Lan  ")).entry();
+        assertThat(named.customerName()).isEqualTo("Lan");
+        assertThat(waitlist.staffQueue(a.id, null).entries().get(0).customerName()).isEqualTo("Lan");
+        assertThat(waitlist.register(a.slug, a.staff, a.id, phoneCommand("blank", 2, "0902222222", "   "))
+                .entry().customerName()).isNull();
+        assertCode(() -> waitlist.register(a.slug, a.staff, a.id,
+                phoneCommand("long", 2, "0903333333", "x".repeat(121))), Code.WAITLIST_INVALID_REQUEST);
+        // The name is part of the idempotency fingerprint.
+        assertCode(() -> waitlist.register(a.slug, a.staff, a.id, phoneCommand("named", 2, "0901111111", "Mai")),
+                Code.WAITLIST_IDEMPOTENCY_CONFLICT);
+        assertThat(waitlist.register(a.slug, a.staff, a.id, phoneCommand("named", 2, "0901111111", "Lan"))
+                .idempotentReplay()).isTrue();
+
+        // MEMBER_QR ignores the typed name and shows the account name.
+        assertThat(registerMember(a, customer("0907777777")).customerName()).isEqualTo("Waitlist Guest");
+    }
+
+    @Test
+    void seatCreatesExactlyOneLinkedWalkInAndReseatIsIdempotent() {
+        UUID slot = slot(a, 10);
+        WaitlistEntry entry = register(a, "0901111111");
+
+        WaitlistEntry seated = waitlist.seat(entry.id(), a.id, a.staff);
+        assertThat(seated.reservationId()).isNotNull();
+        assertThat(waitlist.seat(entry.id(), a.id, a.staff).reservationId()).isEqualTo(seated.reservationId());
+        assertThat(waitlist.staffQueue(a.id, null).entries().get(0).reservationId())
+                .isEqualTo(seated.reservationId());
+
+        assertThat(jdbc.queryForObject("select count(*) from reservations where restaurant_id = ?",
+                Integer.class, a.id)).isEqualTo(1);
+        Map<String, Object> reservation = jdbc.queryForMap("select * from reservations where id = ?",
+                seated.reservationId());
+        assertThat(reservation).containsEntry("customer_name", "Khách A-001")
+                .containsEntry("customer_phone", "0901111111")
+                .containsEntry("party_size", 2)
+                .containsEntry("status", "CONFIRMED")
+                .containsEntry("visit_status", "ARRIVED")
+                .containsEntry("capacity_override", false)
+                .containsEntry("booking_slot_id", slot)
+                .containsEntry("checked_in_by", a.staff);
+        assertThat(reservation.get("customer_id")).isNull();
+        assertThat(jdbc.queryForObject("select capacity_reserved from booking_slots where id = ?",
+                Integer.class, slot)).isEqualTo(2);
+        assertThat(jdbc.queryForList("select event_type from reservation_events where reservation_id = ? "
+                + "order by created_at", String.class, seated.reservationId()))
+                .containsExactly("REQUESTED", "CONFIRMED", "CHECKED_IN");
+    }
+
+    @Test
+    void seatUsesGuestOrMemberNameAndLinksTheMember() {
+        slot(a, 10);
+        WaitlistEntry named = waitlist.register(a.slug, a.staff, a.id,
+                phoneCommand("named", 3, "0901111111", "Lan")).entry();
+        UUID customer = customer("0907777777");
+        WaitlistEntry member = registerMember(a, customer);
+
+        UUID namedReservation = waitlist.seat(named.id(), a.id, a.staff).reservationId();
+        UUID memberReservation = waitlist.seat(member.id(), a.id, a.staff).reservationId();
+
+        assertThat(jdbc.queryForMap("select customer_name, party_size from reservations where id = ?",
+                namedReservation)).containsEntry("customer_name", "Lan").containsEntry("party_size", 3);
+        assertThat(jdbc.queryForMap("select customer_name, customer_id, customer_phone from reservations "
+                + "where id = ?", memberReservation)).containsEntry("customer_name", "Waitlist Guest")
+                .containsEntry("customer_id", customer).containsEntry("customer_phone", "0907777777");
+    }
+
+    @Test
+    void seatIsNeverBlockedByAFullSlot() {
+        UUID slot = slot(a, 1);
+        WaitlistEntry entry = register(a, "0901111111");
+
+        WaitlistEntry seated = waitlist.seat(entry.id(), a.id, a.staff);
+
+        assertThat(seated.status()).isEqualTo(WaitlistStatus.SEATED);
+        assertThat(jdbc.queryForObject("select capacity_override from reservations where id = ?",
+                Boolean.class, seated.reservationId())).isTrue();
+        assertThat(jdbc.queryForObject("select capacity_reserved from booking_slots where id = ?",
+                Integer.class, slot)).isZero();
+    }
+
+    @Test
+    void seatWithoutAnActiveSlotSeatsWithoutReservation() {
+        WaitlistEntry entry = register(a, "0901111111");
+
+        WaitlistEntry seated = waitlist.seat(entry.id(), a.id, a.staff);
+
+        assertThat(seated.status()).isEqualTo(WaitlistStatus.SEATED);
+        assertThat(seated.reservationId()).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from reservations where restaurant_id = ?",
+                Integer.class, a.id)).isZero();
+    }
+
+    @Test
     void serviceDayFollowsTheRestaurantTimezone() {
         CLOCK.now = Instant.parse("2026-12-08T16:59:00Z"); // 23:59 on 8 Dec in Ho Chi Minh City
         WaitlistEntry late = register(a, "0901111111");
@@ -319,11 +420,15 @@ class WaitlistPersistenceTest {
     }
 
     private static RegistrationCommand phoneCommand(String key, int partySize, String phone) {
-        return new RegistrationCommand(key, partySize, "PHONE", phone, null);
+        return phoneCommand(key, partySize, phone, null);
+    }
+
+    private static RegistrationCommand phoneCommand(String key, int partySize, String phone, String name) {
+        return new RegistrationCommand(key, partySize, "PHONE", phone, null, name);
     }
 
     private static RegistrationCommand memberCommand(String key, String token) {
-        return new RegistrationCommand(key, 2, "MEMBER_QR", null, token);
+        return new RegistrationCommand(key, 2, "MEMBER_QR", null, token, "Typed Name");
     }
 
     private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, Code code) {
@@ -350,6 +455,17 @@ class WaitlistPersistenceTest {
             jdbc.update("insert into restaurant_service_settings (restaurant_id, waitlist_enabled) values (?, true)", id);
         }
         return new Venue(id, slug, staff);
+    }
+
+    /** A bookable slot running now (02:30-04:00 UTC around NOW). */
+    private UUID slot(Venue venue, int capacity) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into booking_slots (id, restaurant_id, starts_at, ends_at, capacity_total)
+                values (?, ?, ?, ?, ?)
+                """, id, venue.id, Timestamp.from(NOW.minusSeconds(1800)), Timestamp.from(NOW.plusSeconds(3600)),
+                capacity);
+        return id;
     }
 
     private void businessHours(UUID restaurantId) {

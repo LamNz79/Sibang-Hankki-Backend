@@ -1,5 +1,8 @@
 package com.sibang.hankki.waitlist.application;
 
+import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase;
+import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.SeatedWalkInCommand;
+import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.waitlist.application.exception.WaitlistException;
 import com.sibang.hankki.waitlist.application.exception.WaitlistException.Code;
 import com.sibang.hankki.waitlist.application.model.WaitlistEntry;
@@ -22,6 +25,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,14 +35,20 @@ public class WaitlistService implements WaitlistUseCase {
 
     private static final int MAX_PARTY_SIZE = 20;
     private static final int MAX_CANCEL_REASON = 500;
+    private static final int MAX_NAME = 120;
+    private static final Logger log = LoggerFactory.getLogger(WaitlistService.class);
 
     private final WaitlistPort port;
     private final MemberTokenUseCase memberTokens;
+    private final OwnerReservationCommandUseCase reservations;
     private final Clock clock;
 
-    public WaitlistService(WaitlistPort port, MemberTokenUseCase memberTokens, Clock clock) {
+    public WaitlistService(
+            WaitlistPort port, MemberTokenUseCase memberTokens, OwnerReservationCommandUseCase reservations,
+            Clock clock) {
         this.port = port;
         this.memberTokens = memberTokens;
+        this.reservations = reservations;
         this.clock = clock;
     }
 
@@ -64,13 +75,17 @@ public class WaitlistService implements WaitlistUseCase {
         }
         WaitlistRegistrationMethod method = method(command.method());
         String phone = method == WaitlistRegistrationMethod.PHONE ? normalizePhone(command.phone()) : null;
+        // Members show their account name, so a typed name only counts for PHONE.
+        String guestName = method == WaitlistRegistrationMethod.PHONE ? guestName(command.customerName()) : null;
         if (method == WaitlistRegistrationMethod.MEMBER_QR
                 && (command.memberToken() == null || command.memberToken().isBlank())) {
             throw new WaitlistException(Code.WAITLIST_MEMBER_TOKEN_INVALID, "memberToken is required");
         }
         // The tablet resends the same body on retry, so the raw token is part of the payload fingerprint.
+        // The name is appended only when present so fingerprints of name-less requests stay unchanged.
         String fingerprint = sha256(String.join("|", restaurant.id().toString(), method.name(),
-                command.partySize().toString(), phone != null ? phone : command.memberToken()));
+                command.partySize().toString(), phone != null ? phone : command.memberToken())
+                + (guestName == null ? "" : "|" + guestName));
 
         // Serializes every registration of this restaurant, including same-key retries.
         WaitlistSettings settings = port.lockSettings(restaurant.id());
@@ -104,7 +119,7 @@ public class WaitlistService implements WaitlistUseCase {
         UUID id = UUID.randomUUID();
         port.insert(new WaitlistPort.NewEntry(id, restaurant.id(), today, sequence,
                 "%s-%03d".formatted(settings.queuePrefix(), sequence), command.partySize(), method, customerId,
-                phone, command.idempotencyKey(), fingerprint, clock.instant()));
+                guestName, phone, command.idempotencyKey(), fingerprint, clock.instant()));
         port.appendEvent(id, WaitlistEventType.REGISTERED, actorUserId, Map.of("method", method.name()));
         return new RegistrationResult(port.findById(id).orElseThrow(), false);
     }
@@ -170,8 +185,30 @@ public class WaitlistService implements WaitlistUseCase {
             throw transition(entry, "seat");
         }
         Instant now = clock.instant();
-        return save(with(entry, WaitlistStatus.SEATED, entry.callCount(), entry.calledAt(), now, now, null),
-                WaitlistEventType.SEATED, actorUserId, Map.of());
+        UUID reservationId = seatedWalkIn(entry, actorUserId);
+        return save(with(entry, WaitlistStatus.SEATED, entry.callCount(), entry.calledAt(), now, now, null,
+                reservationId), WaitlistEventType.SEATED, actorUserId,
+                reservationId == null ? Map.of() : Map.of("reservationId", reservationId.toString()));
+    }
+
+    /** Puts the seated party in today's reservations; null (seat anyway) when no walk-in can be recorded. */
+    private UUID seatedWalkIn(WaitlistEntry entry, UUID actorUserId) {
+        if (entry.customerPhone() == null) {
+            log.warn("Waitlist entry {} seated without a walk-in reservation: no phone", entry.id());
+            return null;
+        }
+        String name = entry.customerName() == null || entry.customerName().isBlank()
+                ? "Khách " + entry.queueNumber() : entry.customerName().strip();
+        return reservations.recordSeatedWalkIn(new SeatedWalkInCommand("waitlist-seat:" + entry.id(),
+                        entry.restaurantId(), actorUserId, entry.customerId(),
+                        name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name, entry.customerPhone(),
+                        entry.partySize()))
+                .map(Reservation::id)
+                .orElseGet(() -> {
+                    log.warn("Waitlist entry {} seated without a walk-in reservation: no active booking slot",
+                            entry.id());
+                    return null;
+                });
     }
 
     @Override
@@ -228,10 +265,16 @@ public class WaitlistService implements WaitlistUseCase {
     private static WaitlistEntry with(
             WaitlistEntry e, WaitlistStatus status, int callCount, Instant calledAt, Instant seatedAt,
             Instant closedAt, String cancelReason) {
+        return with(e, status, callCount, calledAt, seatedAt, closedAt, cancelReason, e.reservationId());
+    }
+
+    private static WaitlistEntry with(
+            WaitlistEntry e, WaitlistStatus status, int callCount, Instant calledAt, Instant seatedAt,
+            Instant closedAt, String cancelReason, UUID reservationId) {
         return new WaitlistEntry(e.id(), e.restaurantId(), e.restaurantSlug(), e.restaurantName(), e.serviceDate(),
                 e.sequence(), e.queueNumber(), e.partySize(), e.registrationMethod(), e.customerId(),
                 e.customerName(), e.customerPhone(), status, callCount, calledAt, seatedAt, closedAt, cancelReason,
-                e.requestFingerprint(), e.version(), e.createdAt(), e.partiesAhead());
+                e.requestFingerprint(), e.version(), e.createdAt(), e.partiesAhead(), reservationId);
     }
 
     private WaitlistRestaurant ownRestaurant(String slug, UUID actorRestaurantId) {
@@ -252,6 +295,14 @@ public class WaitlistService implements WaitlistUseCase {
         } catch (IllegalArgumentException | NullPointerException exception) {
             throw invalid("method must be PHONE or MEMBER_QR");
         }
+    }
+
+    private static String guestName(String name) {
+        String trimmed = name == null || name.isBlank() ? null : name.strip();
+        if (trimmed != null && trimmed.length() > MAX_NAME) {
+            throw invalid("customerName must be at most " + MAX_NAME + " characters");
+        }
+        return trimmed;
     }
 
     static String normalizePhone(String phone) {

@@ -11,6 +11,7 @@ import com.sibang.hankki.reservation.application.exception.ReservationNotFoundEx
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.OwnerWalkInCommand;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.OwnerWalkInResult;
+import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.SeatedWalkInCommand;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort;
@@ -30,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,36 +102,62 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
             throw new ReservationCapacityUnavailableException();
         }
 
+        return new OwnerWalkInResult(saveWalkIn(command.idempotencyKey(), fingerprint, command.restaurantId(), slot,
+                null, customerName, customerPhone, command.partySize(), specialRequest, false,
+                command.actorUserId(), now), false);
+    }
+
+    @Override
+    @Transactional
+    public Optional<Reservation> recordSeatedWalkIn(SeatedWalkInCommand command) {
+        Instant now = Instant.now(clock);
+        var slot = bookingSlotPort.findLatestActive(command.restaurantId(), now).orElse(null);
+        if (slot == null) {
+            return Optional.empty();
+        }
+        // The party is already at a table; a full slot is recorded as an override instead of rejected.
+        boolean counted = bookingSlotPort.reserveCapacity(slot.id(), command.partySize());
+        String fingerprint = walkInFingerprint(command.restaurantId(), command.customerName(),
+                command.customerPhone(), command.partySize(), null);
+        return Optional.of(saveWalkIn(command.idempotencyKey(), fingerprint, command.restaurantId(), slot,
+                command.customerId(), command.customerName(), command.customerPhone(), command.partySize(), null,
+                !counted, command.actorUserId(), now));
+    }
+
+    private Reservation saveWalkIn(
+            String idempotencyKey, String fingerprint, UUID restaurantId, BookingSlotData slot, UUID customerId,
+            String customerName, String customerPhone, int partySize, String specialRequest,
+            boolean capacityOverride, UUID actorUserId, Instant now) {
         Reservation walkIn = reservationPersistencePort.save(new Reservation(
                 UUID.randomUUID(),
                 CreateReservationService.newReference(),
-                command.idempotencyKey(),
+                idempotencyKey,
                 fingerprint,
-                command.restaurantId(),
+                restaurantId,
                 slot.id(),
-                null,
+                customerId,
                 customerName,
                 null,
                 customerPhone,
                 slot.startsAt(),
                 slot.endsAt(),
-                command.partySize(),
+                partySize,
                 ReservationStatus.CONFIRMED,
-                false,
+                capacityOverride,
                 VisitStatus.ARRIVED,
                 specialRequest,
                 null,
                 null,
                 null,
                 now,
-                command.actorUserId(),
+                actorUserId,
                 0,
                 now,
                 now));
-        appendEvent(walkIn, ReservationEventType.REQUESTED, command.actorUserId(), null, now);
-        appendEvent(walkIn, ReservationEventType.CONFIRMED, command.actorUserId(), null, now.plusNanos(1_000));
-        appendEvent(walkIn, ReservationEventType.CHECKED_IN, command.actorUserId(), null, now.plusNanos(2_000));
-        return new OwnerWalkInResult(walkIn, false);
+        appendEvent(walkIn, ReservationEventType.REQUESTED, actorUserId, null, now);
+        appendEvent(walkIn, ReservationEventType.CONFIRMED, actorUserId, null, now.plusNanos(1_000));
+        appendEvent(walkIn, ReservationEventType.CHECKED_IN, actorUserId, null, now.plusNanos(2_000));
+        return walkIn;
     }
 
     @Override
