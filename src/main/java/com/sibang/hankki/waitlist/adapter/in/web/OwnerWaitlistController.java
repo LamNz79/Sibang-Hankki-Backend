@@ -83,14 +83,15 @@ public class OwnerWaitlistController {
             int callCount,
             Instant seatedAt,
             Instant closedAt,
-            String cancelReason) {
+            String cancelReason,
+            UUID reservationId) {
 
         static StaffEntryResponse from(WaitlistEntry entry) {
             WaitlistEntryResponse base = WaitlistEntryResponse.from(entry);
             return new StaffEntryResponse(base.id(), base.restaurant(), base.queueNumber(), base.partySize(),
                     base.registrationMethod(), base.status(), base.createdAt(), base.calledAt(), base.partiesAhead(),
                     entry.customerName(), entry.customerPhone(), entry.callCount(), entry.seatedAt(),
-                    entry.closedAt(), entry.cancelReason());
+                    entry.closedAt(), entry.cancelReason(), entry.reservationId());
         }
     }
 }

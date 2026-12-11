@@ -31,7 +31,7 @@ public class WaitlistPersistenceAdapter implements WaitlistPort {
     private static final String ACTIVE = "('WAITING', 'CALLED')";
 
     private static final String ENTRY_SELECT = """
-            select e.*, r.slug as restaurant_slug, r.name as restaurant_name, u.name as customer_name,
+            select e.*, r.slug as restaurant_slug, r.name as restaurant_name, coalesce(u.name, e.guest_name) as customer_name,
                    case when e.status in %s then
                        (select count(*) from waitlist_entries a
                         where a.restaurant_id = e.restaurant_id and a.service_date = e.service_date
@@ -131,10 +131,11 @@ public class WaitlistPersistenceAdapter implements WaitlistPort {
             jdbc.update("""
                     insert into waitlist_entries
                         (id, restaurant_id, service_date, sequence, queue_number, party_size, registration_method,
-                         customer_id, customer_phone, idempotency_key, request_fingerprint, created_at, updated_at)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         customer_id, guest_name, customer_phone, idempotency_key, request_fingerprint, created_at,
+                         updated_at)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, entry.id(), entry.restaurantId(), entry.serviceDate(), entry.sequence(), entry.queueNumber(),
-                    entry.partySize(), entry.method().name(), entry.customerId(), entry.customerPhone(),
+                    entry.partySize(), entry.method().name(), entry.customerId(), entry.guestName(), entry.customerPhone(),
                     entry.idempotencyKey(), entry.requestFingerprint(), Timestamp.from(entry.createdAt()),
                     Timestamp.from(entry.createdAt()));
         } catch (DuplicateKeyException exception) {
@@ -168,10 +169,10 @@ public class WaitlistPersistenceAdapter implements WaitlistPort {
     public boolean update(WaitlistEntry entry) {
         return jdbc.update("""
                 update waitlist_entries set status = ?, call_count = ?, called_at = ?, seated_at = ?, closed_at = ?,
-                    cancel_reason = ?, version = version + 1, updated_at = current_timestamp
+                    cancel_reason = ?, reservation_id = ?, version = version + 1, updated_at = current_timestamp
                 where id = ? and version = ?
                 """, entry.status().name(), entry.callCount(), timestamp(entry.calledAt()),
-                timestamp(entry.seatedAt()), timestamp(entry.closedAt()), entry.cancelReason(), entry.id(),
+                timestamp(entry.seatedAt()), timestamp(entry.closedAt()), entry.cancelReason(), entry.reservationId(), entry.id(),
                 entry.version()) == 1;
     }
 
@@ -236,7 +237,8 @@ public class WaitlistPersistenceAdapter implements WaitlistPort {
                 rs.getString("request_fingerprint"),
                 rs.getInt("version"),
                 instant(rs, "created_at"),
-                rs.getInt("parties_ahead"));
+                rs.getInt("parties_ahead"),
+                rs.getObject("reservation_id", UUID.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

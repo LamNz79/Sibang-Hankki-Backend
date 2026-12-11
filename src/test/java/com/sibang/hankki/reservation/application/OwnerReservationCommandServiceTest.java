@@ -15,6 +15,7 @@ import com.sibang.hankki.reservation.application.exception.ReservationCapacityUn
 import com.sibang.hankki.reservation.application.exception.ReservationIdempotencyConflictException;
 import com.sibang.hankki.reservation.application.exception.ReservationNotFoundException;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.OwnerWalkInCommand;
+import com.sibang.hankki.reservation.application.port.in.OwnerReservationCommandUseCase.SeatedWalkInCommand;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationProposalPersistencePort;
@@ -131,6 +132,30 @@ class OwnerReservationCommandServiceTest {
                 .containsOnly(ACTOR_ID);
         assertThat(events.getAllValues()).extracting(ReservationEvent::createdAt)
                 .containsExactly(NOW, NOW.plusNanos(1_000), NOW.plusNanos(2_000));
+    }
+
+    @Test
+    void seatedWalkInIsRecordedAsOverrideWhenSlotIsFullAndSkippedWithoutSlot() {
+        UUID customerId = UUID.fromString("60000000-0000-0000-0000-000000000009");
+        SeatedWalkInCommand command = new SeatedWalkInCommand(
+                "waitlist-seat:x", RESTAURANT_ID, ACTOR_ID, customerId, "Khách A-018", "0901234567", 4);
+        given(slotPort.findLatestActive(RESTAURANT_ID, NOW)).willReturn(Optional.of(
+                new BookingSlotData(SLOT_ID, RESTAURANT_ID, NOW.minusSeconds(900), NOW.plusSeconds(2700))))
+                .willReturn(Optional.empty());
+        given(slotPort.reserveCapacity(SLOT_ID, 4)).willReturn(false);
+        given(reservationPort.save(org.mockito.ArgumentMatchers.any()))
+                .willAnswer(invocation -> invocation.getArgument(0));
+
+        Reservation reservation = service.recordSeatedWalkIn(command).orElseThrow();
+
+        assertThat(reservation.capacityOverride()).isTrue();
+        assertThat(reservation.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(reservation.visitStatus()).isEqualTo(VisitStatus.ARRIVED);
+        assertThat(reservation.customerId()).isEqualTo(customerId);
+        assertThat(reservation.idempotencyKey()).isEqualTo("waitlist-seat:x");
+        verify(eventPort, org.mockito.Mockito.times(3)).append(org.mockito.ArgumentMatchers.any());
+        assertThat(service.recordSeatedWalkIn(command)).isEmpty();
+        verify(reservationPort).save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

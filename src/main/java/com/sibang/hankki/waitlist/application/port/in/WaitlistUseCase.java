@@ -30,7 +30,8 @@ public interface WaitlistUseCase {
     WaitlistEntry cancel(UUID entryId, UUID restaurantId, UUID actorUserId, String reason);
 
     record RegistrationCommand(
-            String idempotencyKey, Integer partySize, String method, String phone, String memberToken) {
+            String idempotencyKey, Integer partySize, String method, String phone, String memberToken,
+            String customerName) {
     }
 
     record RegistrationResult(WaitlistEntry entry, boolean idempotentReplay) {

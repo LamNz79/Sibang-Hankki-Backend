@@ -43,13 +43,14 @@ public class VenueWaitlistController {
             @AuthenticationPrincipal SessionUser user) {
         var result = useCase.register(slug, user.id(), user.restaurantId(), request == null ? null
                 : new RegistrationCommand(request.idempotencyKey(), request.partySize(), request.method(),
-                        request.phone(), request.memberToken()));
+                        request.phone(), request.memberToken(), request.customerName()));
         return ResponseEntity.status(result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(WaitlistEntryResponse.from(result.entry()));
     }
 
     public record RegistrationRequest(
-            String idempotencyKey, Integer partySize, String method, String phone, String memberToken) {
+            String idempotencyKey, Integer partySize, String method, String phone, String memberToken,
+            String customerName) {
     }
 
     public record VenueSummaryResponse(

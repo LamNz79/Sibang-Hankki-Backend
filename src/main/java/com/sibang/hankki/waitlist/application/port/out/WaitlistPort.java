@@ -38,7 +38,7 @@ public interface WaitlistPort {
     /** Locks the entry row (FOR UPDATE) and returns it. */
     Optional<WaitlistEntry> lockById(UUID entryId);
 
-    /** Writes the mutable columns if the version still matches; bumps the version. */
+    /** Writes the mutable columns (reservation_id included) if the version still matches; bumps the version. */
     boolean update(WaitlistEntry entry);
 
     void appendEvent(UUID entryId, WaitlistEventType type, UUID actorUserId, Map<String, Object> metadata);
@@ -55,7 +55,8 @@ public interface WaitlistPort {
 
     record NewEntry(
             UUID id, UUID restaurantId, LocalDate serviceDate, int sequence, String queueNumber, int partySize,
-            WaitlistRegistrationMethod method, UUID customerId, String customerPhone, String idempotencyKey,
+            WaitlistRegistrationMethod method, UUID customerId, String guestName, String customerPhone,
+            String idempotencyKey,
             String requestFingerprint, Instant createdAt) {
     }
 }

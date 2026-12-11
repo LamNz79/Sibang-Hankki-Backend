@@ -1,6 +1,7 @@
 package com.sibang.hankki.waitlist.adapter.in.web;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -68,7 +69,8 @@ class WaitlistControllerTest {
         given(useCase.register(eq("anan"), eq(USER_ID), eq(RESTAURANT_ID), any()))
                 .willReturn(new WaitlistUseCase.RegistrationResult(entry(), false))
                 .willReturn(new WaitlistUseCase.RegistrationResult(entry(), true));
-        String body = "{\"idempotencyKey\":\"k\",\"partySize\":2,\"method\":\"PHONE\",\"phone\":\"0901111111\"}";
+        String body = "{\"idempotencyKey\":\"k\",\"partySize\":2,\"method\":\"PHONE\",\"phone\":\"0901111111\","
+                + "\"customerName\":\"Lan\"}";
 
         mockMvc.perform(post(VENUE + "/entries").with(session("STAFF")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -80,6 +82,18 @@ class WaitlistControllerTest {
         mockMvc.perform(post(VENUE + "/entries").with(session("OWNER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(useCase, org.mockito.Mockito.times(2)).register(eq("anan"), eq(USER_ID),
+                eq(RESTAURANT_ID), argThat(command -> "Lan".equals(command.customerName())));
+    }
+
+    @Test
+    void seatReturnsTheLinkedReservation() throws Exception {
+        UUID reservationId = UUID.fromString("90000000-0000-0000-0000-000000000001");
+        given(useCase.seat(ENTRY_ID, RESTAURANT_ID, USER_ID)).willReturn(entry(reservationId));
+
+        mockMvc.perform(post("/api/owner/waitlist/entries/" + ENTRY_ID + "/seat").with(session("STAFF")).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservationId").value(reservationId.toString()));
     }
 
     @Test
@@ -107,7 +121,8 @@ class WaitlistControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.maxCalls").value(3))
                 .andExpect(jsonPath("$.entries[0].customerPhone").value("0901111111"))
-                .andExpect(jsonPath("$.entries[0].callCount").value(1));
+                .andExpect(jsonPath("$.entries[0].callCount").value(1))
+                .andExpect(jsonPath("$.entries[0].reservationId").isEmpty());
     }
 
     @Test
@@ -139,10 +154,14 @@ class WaitlistControllerTest {
     }
 
     private static WaitlistEntry entry() {
+        return entry(null);
+    }
+
+    private static WaitlistEntry entry(UUID reservationId) {
         return new WaitlistEntry(ENTRY_ID, RESTAURANT_ID, "anan", "Anan", LocalDate.of(2026, 12, 8), 18, "A-018", 2,
                 WaitlistRegistrationMethod.PHONE, null, null, "0901111111", WaitlistStatus.CALLED, 1,
                 Instant.parse("2026-12-08T03:10:00Z"), null, null, null, "fp", 1,
-                Instant.parse("2026-12-08T03:00:00Z"), 3);
+                Instant.parse("2026-12-08T03:00:00Z"), 3, reservationId);
     }
 
     private RequestPostProcessor session(String role) {
