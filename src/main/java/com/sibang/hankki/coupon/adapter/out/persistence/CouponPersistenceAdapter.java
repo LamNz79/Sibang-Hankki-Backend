@@ -162,6 +162,11 @@ public class CouponPersistenceAdapter implements CouponPort {
     }
 
     @Override
+    public void deleteIssuedCoupon(UUID couponId) {
+        jdbc.update("delete from issued_coupons where id = ?", couponId);
+    }
+
+    @Override
     public boolean lockIssuedCoupon(UUID couponId, UUID userId) {
         return !jdbc.queryForList("select id from issued_coupons where id = ? and user_id = ? for update",
                 couponId, userId).isEmpty();
