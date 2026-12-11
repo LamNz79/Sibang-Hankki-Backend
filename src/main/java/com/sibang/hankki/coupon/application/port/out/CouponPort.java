@@ -21,7 +21,10 @@ public interface CouponPort {
 
     boolean platformCouponsEnabled(UUID restaurantId);
 
-    /** Active rules inside their window and not sold out: the restaurant's own, plus PLATFORM if includePlatform. */
+    /**
+     * Active rules inside their window and not sold out: the restaurant's own, plus PLATFORM if includePlatform.
+     * A null restaurantId lists PLATFORM rules only.
+     */
     List<CouponRule> findClaimableRules(UUID restaurantId, boolean includePlatform, Instant now);
 
     Set<UUID> findClaimedRuleIds(UUID userId, Collection<UUID> ruleIds);
@@ -42,6 +45,8 @@ public interface CouponPort {
 
     /** Conditional increment: false when the rule is inactive, outside its window or sold out. */
     boolean incrementIssuedCount(UUID ruleId, Instant now);
+
+    void deleteIssuedCoupon(UUID couponId);
 
     /** couponId null lists all of the user's coupons, newest first. */
     List<CustomerCoupon> findCustomerCoupons(UUID userId, UUID couponId);

@@ -59,9 +59,10 @@ public class CouponService implements CouponUseCase, ReservationCouponUseCase {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public List<WalletCoupon> customerCoupons(UUID customerId) {
         Instant now = clock.instant();
+        issuePlatformCoupons(customerId, now);
         return port.findCustomerCoupons(customerId, null).stream()
                 .map(coupon -> new WalletCoupon(coupon, coupon.status(now))).toList();
     }
@@ -271,6 +272,23 @@ public class CouponService implements CouponUseCase, ReservationCouponUseCase {
     @Transactional(readOnly = true)
     public Map<UUID, ReservationCouponView> findAll(Collection<UUID> reservationIds) {
         return reservationIds.isEmpty() ? Map.of() : port.findReservationCoupons(reservationIds);
+    }
+
+    /**
+     * Platform coupons need no claim: a customer gets each live one the first time their wallet loads.
+     * issueLimit still caps how many customers receive it.
+     */
+    private void issuePlatformCoupons(UUID customerId, Instant now) {
+        // A null restaurant matches no restaurant rule, so this lists the live PLATFORM rules only.
+        List<CouponRule> rules = port.findClaimableRules(null, true, now);
+        Set<UUID> held = port.findClaimedRuleIds(customerId, rules.stream().map(CouponRule::id).toList());
+        for (CouponRule rule : rules) {
+            UUID couponId = UUID.randomUUID();
+            if (!held.contains(rule.id()) && port.insertIssuedCoupon(couponId, rule.id(), customerId, now)
+                    && !port.incrementIssuedCount(rule.id(), now)) {
+                port.deleteIssuedCoupon(couponId); // sold out in the meantime
+            }
+        }
     }
 
     private CouponRule create(FundedBy fundedBy, UUID restaurantId, UUID actorUserId, RuleCommand command) {
