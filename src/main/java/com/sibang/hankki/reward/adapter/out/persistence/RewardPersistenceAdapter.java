@@ -94,9 +94,16 @@ public class RewardPersistenceAdapter implements RewardPort {
     public Optional<BirthdayRule> findBirthdayRule() {
         // The newest one: only one can be active, older inactive ones are history.
         return jdbc.query("select r.id, r.budget, r.active, r.issued_count, " + REWARD_COLUMNS + """
-                 from coupon_rules r where r.kind = 'BIRTHDAY' order by r.active desc, r.created_at desc limit 1
+                , used.used_count, used.spent
+                from coupon_rules r
+                cross join lateral (
+                    select count(*) as used_count, coalesce(sum(cr.discount_amount), 0) as spent
+                    from coupon_redemptions cr join issued_coupons ic on ic.id = cr.issued_coupon_id
+                    where ic.rule_id = r.id and cr.status = 'CONFIRMED') used
+                where r.kind = 'BIRTHDAY' order by r.active desc, r.created_at desc limit 1
                 """, (rs, row) -> new BirthdayRule(rs.getObject("id", UUID.class), reward(rs),
-                        rs.getBigDecimal("budget"), rs.getBoolean("active"), rs.getInt("issued_count")))
+                        rs.getBigDecimal("budget"), rs.getBoolean("active"), rs.getInt("issued_count"),
+                        rs.getInt("used_count"), rs.getBigDecimal("spent")))
                 .stream().findFirst();
     }
 

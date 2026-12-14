@@ -62,6 +62,9 @@ public interface RewardUseCase {
     record BirthdayRuleCommand(Reward reward, BigDecimal budget, Boolean active) {
     }
 
-    record BirthdayRule(UUID id, Reward reward, BigDecimal budget, boolean active, int issuedCount) {
+    /** usedCount and spent count CONFIRMED redemptions; spent is what Sibang owes restaurants for it. */
+    record BirthdayRule(
+            UUID id, Reward reward, BigDecimal budget, boolean active, int issuedCount, int usedCount,
+            BigDecimal spent) {
     }
 }

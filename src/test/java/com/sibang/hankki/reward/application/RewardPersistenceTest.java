@@ -173,6 +173,9 @@ class RewardPersistenceTest {
         assertThat(coupons.settlement(YearMonth.of(2026, 12).toString()).restaurants())
                 .anySatisfy(row -> assertThat(row.restaurantId()).isEqualTo(venue.id));
         assertThat(rewards.summary(customer).birthdayReward().status()).isEqualTo("USED");
+        RewardUseCase.BirthdayRule stats = rewards.birthdayRule();
+        assertThat(stats.usedCount()).isEqualTo(1);
+        assertThat(stats.spent()).isEqualByComparingTo("50000");
     }
 
     // ---------------------------------------------------------------- fixtures
