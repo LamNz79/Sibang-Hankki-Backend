@@ -53,7 +53,8 @@ public class ReservationPersistenceAdapter implements ReservationPersistencePort
             where cr.reservation_id = ? and cr.status = 'APPLIED' and res.id = cr.reservation_id
               and ic.id = cr.issued_coupon_id and r.id = ic.rule_id
               and (res.status in ('CANCELLED', 'DECLINED', 'EXPIRED') or res.visit_status = 'NO_SHOW'
-                   or res.starts_at < r.valid_from or res.starts_at >= r.valid_until)
+                   or res.starts_at < coalesce(ic.valid_from, r.valid_from)
+                   or res.starts_at >= coalesce(ic.valid_until, r.valid_until))
             """;
 
     @Override
