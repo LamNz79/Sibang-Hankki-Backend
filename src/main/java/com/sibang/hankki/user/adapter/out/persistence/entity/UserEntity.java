@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -49,6 +50,10 @@ public class UserEntity {
     private Instant statusChangedAt = Instant.now();
 
     private Instant deletedAt;
+
+    // Read-only here: the reward module writes it (set once by the customer, overwritten by support).
+    @Column(insertable = false, updatable = false)
+    private LocalDate birthDate;
 
     @CreationTimestamp
     @Column(nullable = false)
@@ -120,6 +125,10 @@ public class UserEntity {
 
     public UUID getRestaurantId() {
         return restaurantId;
+    }
+
+    public LocalDate getBirthDate() {
+        return birthDate;
     }
 
     public Instant getStatusChangedAt() {

@@ -79,7 +79,7 @@ public class RestaurantAssignmentPersistenceAdapter implements RestaurantAssignm
         return new AdminUserData(
                 user.getId(), user.getUserid(), user.getEmail(), user.getName(), user.getPhone(), user.getRole(),
                 user.getStatus(), user.getRestaurantId(), restaurantName, user.getStatusChangedAt(),
-                user.getCreatedAt(), user.getUpdatedAt());
+                user.getCreatedAt(), user.getUpdatedAt(), user.getBirthDate());
     }
 
     private RestaurantData toRestaurantData(RestaurantEntity restaurant) {

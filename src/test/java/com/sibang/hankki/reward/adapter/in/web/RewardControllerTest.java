@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -91,6 +92,22 @@ class RewardControllerTest {
     void theBirthdayCouponIsAdminOnly() throws Exception {
         mockMvc.perform(get("/api/admin/rewards/birthday").with(session("OWNER"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/admin/rewards/birthday").with(session("ADMIN"))).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void onlyAdminsCorrectACustomersBirthDate() throws Exception {
+        UUID customerId = UUID.randomUUID();
+        String body = "{\"birthDate\":\"1990-01-02\"}";
+        for (String role : List.of("CUSTOMER", "OWNER", "STAFF")) {
+            mockMvc.perform(put("/api/admin/customers/{id}/birth-date", customerId).with(session(role)).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(useCase);
+        mockMvc.perform(put("/api/admin/customers/{id}/birth-date", customerId).with(session("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        verify(useCase).adminSetBirthDate(customerId, LocalDate.of(1990, 1, 2));
     }
 
     private RequestPostProcessor session(String role) {

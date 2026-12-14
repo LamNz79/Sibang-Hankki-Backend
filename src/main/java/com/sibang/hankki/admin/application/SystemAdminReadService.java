@@ -35,7 +35,7 @@ public class SystemAdminReadService implements SystemAdminReadUseCase {
                 result.items().stream().map(user -> new AdminUser(
                         user.id(), user.userid(), user.email(), user.name(), user.phone(),
                         user.role(), user.status(), user.restaurantId(), user.restaurantName(), user.statusChangedAt(),
-                        user.createdAt(), user.updatedAt())).toList(),
+                        user.createdAt(), user.updatedAt(), user.birthDate())).toList(),
                 page,
                 size,
                 result.totalElements(),

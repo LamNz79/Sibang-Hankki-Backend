@@ -1,6 +1,7 @@
 package com.sibang.hankki.admin.application.port.out;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,13 +45,21 @@ public interface SystemAdminQueryPort {
             String restaurantName,
             Instant statusChangedAt,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            LocalDate birthDate) {
+
+        public AdminUserData(
+                UUID id, String userid, String email, String name, String phone, String role, String status,
+                UUID restaurantId, String restaurantName, Instant statusChangedAt, Instant createdAt, Instant updatedAt) {
+            this(id, userid, email, name, phone, role, status, restaurantId, restaurantName,
+                    statusChangedAt, createdAt, updatedAt, null);
+        }
 
         public AdminUserData(
                 UUID id, String userid, String email, String name, String phone, String role, String status,
                 UUID restaurantId, Instant statusChangedAt, Instant createdAt, Instant updatedAt) {
             this(id, userid, email, name, phone, role, status, restaurantId, null,
-                    statusChangedAt, createdAt, updatedAt);
+                    statusChangedAt, createdAt, updatedAt, null);
         }
     }
 

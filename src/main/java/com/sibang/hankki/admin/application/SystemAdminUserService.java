@@ -126,6 +126,7 @@ public class SystemAdminUserService implements SystemAdminUserUseCase {
     private AdminUser toUser(AdminUserData user) {
         return new AdminUser(
                 user.id(), user.userid(), user.email(), user.name(), user.phone(), user.role(), user.status(),
-                user.restaurantId(), user.restaurantName(), user.statusChangedAt(), user.createdAt(), user.updatedAt());
+                user.restaurantId(), user.restaurantName(), user.statusChangedAt(), user.createdAt(), user.updatedAt(),
+                user.birthDate());
     }
 }

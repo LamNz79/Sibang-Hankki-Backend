@@ -112,7 +112,7 @@ public class SystemAdminQueryPersistenceAdapter implements SystemAdminQueryPort 
                 user.getId(), user.getUserid(), user.getEmail(), user.getName(), user.getPhone(),
                 user.getRole(), user.getStatus(), user.getRestaurantId(), restaurantNames.get(user.getRestaurantId()),
                 user.getStatusChangedAt(),
-                user.getCreatedAt(), user.getUpdatedAt());
+                user.getCreatedAt(), user.getUpdatedAt(), user.getBirthDate());
     }
 
     private AdminRestaurantData toRestaurantData(RestaurantEntity restaurant) {

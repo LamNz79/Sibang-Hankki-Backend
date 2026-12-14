@@ -55,7 +55,7 @@ public class SystemAdminStatusPersistenceAdapter implements SystemAdminStatusPor
         return new AdminUserData(
                 user.getId(), user.getUserid(), user.getEmail(), user.getName(), user.getPhone(), user.getRole(),
                 user.getStatus(), user.getRestaurantId(), restaurantName(user), user.getStatusChangedAt(), user.getCreatedAt(),
-                user.getUpdatedAt());
+                user.getUpdatedAt(), user.getBirthDate());
     }
 
     private String restaurantName(UserEntity user) {
