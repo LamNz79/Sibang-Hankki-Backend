@@ -24,6 +24,7 @@ import com.sibang.hankki.reservation.domain.model.ReservationPreOrderStatus;
 import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.reservation.domain.model.VisitStatus;
 import com.sibang.hankki.restaurant.application.exception.PreOrderException;
+import com.sibang.hankki.reward.application.port.in.RewardEventUseCase;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotData;
 import com.sibang.hankki.restaurant.application.port.out.BookingSlotPort;
 import com.sibang.hankki.restaurant.application.port.out.BookingSettingsPort;
@@ -46,6 +47,7 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
     private final BookingSettingsPort bookingSettingsPort;
     private final ReservationPreOrderPersistencePort preOrderPersistencePort;
     private final ObjectMapper objectMapper;
+    private final RewardEventUseCase rewards;
     private final Clock clock;
 
     public OwnerReservationCommandService(
@@ -56,6 +58,7 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
             BookingSettingsPort bookingSettingsPort,
             ReservationPreOrderPersistencePort preOrderPersistencePort,
             ObjectMapper objectMapper,
+            RewardEventUseCase rewards,
             Clock clock) {
         this.reservationPersistencePort = reservationPersistencePort;
         this.eventPersistencePort = eventPersistencePort;
@@ -64,6 +67,7 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
         this.bookingSettingsPort = bookingSettingsPort;
         this.preOrderPersistencePort = preOrderPersistencePort;
         this.objectMapper = objectMapper;
+        this.rewards = rewards;
         this.clock = clock;
     }
 
@@ -347,9 +351,12 @@ public class OwnerReservationCommandService implements OwnerReservationCommandUs
     @Override
     @Transactional
     public Reservation complete(UUID reservationId, UUID restaurantId, UUID actorUserId) {
-        return transitionVisit(
+        Reservation completed = transitionVisit(
                 reservationId, restaurantId, actorUserId,
                 VisitStatus.SEATED, VisitStatus.COMPLETED, ReservationEventType.COMPLETED);
+        // Idempotent per reservation, so a repeated complete call earns no second stamp.
+        rewards.visitCompleted(completed.id(), completed.restaurantId(), completed.customerId());
+        return completed;
     }
 
     private Reservation transitionVisit(

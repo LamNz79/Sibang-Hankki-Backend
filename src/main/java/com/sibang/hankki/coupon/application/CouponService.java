@@ -12,6 +12,7 @@ import com.sibang.hankki.coupon.application.port.out.CouponPort.ReservationState
 import com.sibang.hankki.coupon.domain.model.DiscountType;
 import com.sibang.hankki.coupon.domain.model.FundedBy;
 import com.sibang.hankki.coupon.domain.model.RedemptionStatus;
+import com.sibang.hankki.reward.application.port.in.RewardEventUseCase;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,10 +38,12 @@ public class CouponService implements CouponUseCase, ReservationCouponUseCase {
     private static final int MAX_TEXT = 500;
 
     private final CouponPort port;
+    private final RewardEventUseCase rewards;
     private final Clock clock;
 
-    public CouponService(CouponPort port, Clock clock) {
+    public CouponService(CouponPort port, RewardEventUseCase rewards, Clock clock) {
         this.port = port;
+        this.rewards = rewards;
         this.clock = clock;
     }
 
@@ -63,6 +66,7 @@ public class CouponService implements CouponUseCase, ReservationCouponUseCase {
     public List<WalletCoupon> customerCoupons(UUID customerId) {
         Instant now = clock.instant();
         issuePlatformCoupons(customerId, now);
+        rewards.issueBirthdayCouponIfDue(customerId);
         return port.findCustomerCoupons(customerId, null).stream()
                 .map(coupon -> new WalletCoupon(coupon, coupon.status(now))).toList();
     }
@@ -219,7 +223,7 @@ public class CouponService implements CouponUseCase, ReservationCouponUseCase {
     @Override
     @Transactional
     public CouponRule updateRestaurantRule(UUID ruleId, UUID restaurantId, RuleCommand command) {
-        CouponRule current = port.lockRule(ruleId)
+        CouponRule current = port.lockStandardRule(ruleId)
                 .filter(rule -> rule.fundedBy() == FundedBy.RESTAURANT && restaurantId.equals(rule.restaurantId()))
                 .orElseThrow(() -> new CouponException(Code.COUPON_NOT_FOUND, "Coupon not found"));
         return update(current, command);
@@ -240,7 +244,7 @@ public class CouponService implements CouponUseCase, ReservationCouponUseCase {
     @Override
     @Transactional
     public CouponRule updatePlatformRule(UUID ruleId, RuleCommand command) {
-        CouponRule current = port.lockRule(ruleId)
+        CouponRule current = port.lockStandardRule(ruleId)
                 .filter(rule -> rule.fundedBy() == FundedBy.PLATFORM)
                 .orElseThrow(() -> new CouponException(Code.COUPON_NOT_FOUND, "Coupon not found"));
         return update(current, command);

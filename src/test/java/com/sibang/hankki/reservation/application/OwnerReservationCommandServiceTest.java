@@ -67,6 +67,8 @@ class OwnerReservationCommandServiceTest {
     private BookingSettingsPort settingsPort;
     @Mock
     private com.sibang.hankki.reservation.application.port.out.ReservationPreOrderPersistencePort preOrderPort;
+    @Mock
+    private com.sibang.hankki.reward.application.port.in.RewardEventUseCase rewards;
 
     private OwnerReservationCommandService service;
 
@@ -80,6 +82,7 @@ class OwnerReservationCommandServiceTest {
                 settingsPort,
                 preOrderPort,
                 new ObjectMapper(),
+                rewards,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -469,6 +472,7 @@ class OwnerReservationCommandServiceTest {
         verify(eventPort).append(event.capture());
         assertThat(event.getValue().eventType()).isEqualTo(ReservationEventType.COMPLETED);
         assertThat(event.getValue().actorUserId()).isEqualTo(ACTOR_ID);
+        verify(rewards).visitCompleted(completed.id(), completed.restaurantId(), completed.customerId());
     }
 
     @Test

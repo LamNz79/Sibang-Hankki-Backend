@@ -29,12 +29,17 @@ public interface CouponPort {
 
     Set<UUID> findClaimedRuleIds(UUID userId, Collection<UUID> ruleIds);
 
-    /** restaurantId null with PLATFORM. */
+    /** STANDARD rules only (reward/birthday templates are managed by the reward module). restaurantId null with PLATFORM. */
     List<CouponRule> findRules(FundedBy fundedBy, UUID restaurantId);
 
+    /** STANDARD rules only. */
     Optional<CouponRule> findRule(UUID ruleId);
 
+    /** Any kind, for the budget lock at confirmation. */
     Optional<CouponRule> lockRule(UUID ruleId);
+
+    /** STANDARD rules only, locked, for edits. */
+    Optional<CouponRule> lockStandardRule(UUID ruleId);
 
     void insertRule(CouponRule rule, UUID actorUserId);
 

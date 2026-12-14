@@ -35,8 +35,12 @@ public class CouponPersistenceAdapter implements CouponPort {
             r.active, r.created_at, r.updated_at
             """;
 
+    // An issued coupon may carry its own validity window (reward and birthday coupons); it wins over the rule's.
+    private static final String ISSUED_RULE_COLUMNS = RULE_COLUMNS.replace("r.valid_from, r.valid_until",
+            "coalesce(ic.valid_from, r.valid_from) as valid_from, coalesce(ic.valid_until, r.valid_until) as valid_until");
+
     private static final String COUPON_SELECT = "select ic.id as coupon_id, ic.user_id, ic.created_at as issued_at, "
-            + RULE_COLUMNS + """
+            + ISSUED_RULE_COLUMNS + """
             , rest.slug as restaurant_slug, rest.name as restaurant_name,
               cr.status as redemption_status, cr.reservation_id, cr.confirmed_at
             from issued_coupons ic
@@ -71,7 +75,7 @@ public class CouponPersistenceAdapter implements CouponPort {
     public List<CouponRule> findClaimableRules(UUID restaurantId, boolean includePlatform, Instant now) {
         return jdbc.query("select " + RULE_COLUMNS + """
                 from coupon_rules r
-                where r.active and r.valid_from <= ? and r.valid_until > ?
+                where r.kind = 'STANDARD' and r.active and r.valid_from <= ? and r.valid_until > ?
                   and (r.issue_limit is null or r.issued_count < r.issue_limit)
                   and (r.restaurant_id = ? or (? and r.funded_by = 'PLATFORM'))
                 order by r.valid_until, r.created_at
@@ -93,20 +97,27 @@ public class CouponPersistenceAdapter implements CouponPort {
     public List<CouponRule> findRules(FundedBy fundedBy, UUID restaurantId) {
         return jdbc.query("select " + RULE_COLUMNS + """
                 from coupon_rules r
-                where r.funded_by = ? and r.restaurant_id is not distinct from ?
+                where r.kind = 'STANDARD' and r.funded_by = ? and r.restaurant_id is not distinct from ?
                 order by r.created_at desc
                 """, (rs, row) -> rule(rs), fundedBy.name(), restaurantId);
     }
 
     @Override
     public Optional<CouponRule> findRule(UUID ruleId) {
-        return jdbc.query("select " + RULE_COLUMNS + " from coupon_rules r where r.id = ?",
+        return jdbc.query("select " + RULE_COLUMNS + " from coupon_rules r where r.id = ? and r.kind = 'STANDARD'",
                 (rs, row) -> rule(rs), ruleId).stream().findFirst();
     }
 
     @Override
     public Optional<CouponRule> lockRule(UUID ruleId) {
         return jdbc.query("select " + RULE_COLUMNS + " from coupon_rules r where r.id = ? for update",
+                (rs, row) -> rule(rs), ruleId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<CouponRule> lockStandardRule(UUID ruleId) {
+        return jdbc.query("select " + RULE_COLUMNS
+                        + " from coupon_rules r where r.id = ? and r.kind = 'STANDARD' for update",
                 (rs, row) -> rule(rs), ruleId).stream().findFirst();
     }
 
@@ -140,7 +151,7 @@ public class CouponPersistenceAdapter implements CouponPort {
     public boolean insertIssuedCoupon(UUID id, UUID ruleId, UUID userId, Instant now) {
         return jdbc.update("""
                 insert into issued_coupons (id, rule_id, user_id, created_at) values (?, ?, ?, ?)
-                on conflict (rule_id, user_id) do nothing
+                on conflict (rule_id, user_id) where issue_key is null do nothing
                 """, id, ruleId, userId, Timestamp.from(now)) == 1;
     }
 
@@ -186,7 +197,7 @@ public class CouponPersistenceAdapter implements CouponPort {
 
     @Override
     public Optional<Redemption> lockActiveRedemption(UUID reservationId) {
-        return jdbc.query("select cr.id as redemption_id, cr.issued_coupon_id, cr.status, " + RULE_COLUMNS + """
+        return jdbc.query("select cr.id as redemption_id, cr.issued_coupon_id, cr.status, " + ISSUED_RULE_COLUMNS + """
                 from coupon_redemptions cr
                 join issued_coupons ic on ic.id = cr.issued_coupon_id
                 join coupon_rules r on r.id = ic.rule_id
