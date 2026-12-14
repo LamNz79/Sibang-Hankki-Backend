@@ -85,6 +85,8 @@ class CouponPersistenceTest {
         jdbc.update("delete from coupon_redemptions where issued_coupon_id in (select id from issued_coupons "
                 + "where rule_id in " + rulesOf + ")", restaurantIds, platformIds);
         jdbc.update("delete from issued_coupons where rule_id in " + rulesOf, restaurantIds, platformIds);
+        // Wallet loads also issue any live platform coupon already in the database to the test customers.
+        jdbc.update("delete from issued_coupons where user_id = any(?)", (Object) users.toArray(UUID[]::new));
         jdbc.update("delete from coupon_rules where id in " + rulesOf, restaurantIds, platformIds);
         for (UUID restaurant : restaurants) {
             String reservationsOf = "(select id from reservations where restaurant_id = ?)";
@@ -143,6 +145,22 @@ class CouponPersistenceTest {
         assertThat(jdbc.queryForObject("select issued_count from coupon_rules where id = ?", Integer.class, later))
                 .isZero();
         assertThat(coupons.restaurantCoupons(venue.slug, customer)).isEmpty();
+    }
+
+    @Test
+    void platformCouponsReachTheWalletWithoutAClaimUpToTheIssueLimit() {
+        UUID rule = platformRule(amount("30000", null, 2), null);
+        UUID first = customer();
+        UUID second = customer();
+        UUID third = customer();
+
+        assertThat(walletRules(first)).contains(rule);
+        assertThat(walletRules(first)).containsOnlyOnce(rule);
+        assertThat(walletRules(second)).contains(rule);
+        assertThat(walletRules(third)).doesNotContain(rule);
+        assertCode(() -> coupons.claim(rule, first), Code.COUPON_ALREADY_CLAIMED);
+        assertThat(jdbc.queryForObject("select issued_count from coupon_rules where id = ?", Integer.class, rule))
+                .isEqualTo(2);
     }
 
     // ---------------------------------------------------------------- attach
@@ -371,6 +389,10 @@ class CouponPersistenceTest {
 
     private UUID claim(UUID rule, UUID customer) {
         return coupons.claim(rule, customer).coupon().id();
+    }
+
+    private List<UUID> walletRules(UUID customer) {
+        return coupons.customerCoupons(customer).stream().map(wallet -> wallet.coupon().rule().id()).toList();
     }
 
     private CouponStatus status(UUID coupon, UUID customer) {
