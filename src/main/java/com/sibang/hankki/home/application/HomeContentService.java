@@ -135,20 +135,7 @@ public class HomeContentService implements HomeContentUseCase {
 
     private String imageUrl(String value) {
         String normalized = required(value, "imageUrl", 2000);
-        if (normalized.contains("\\") || normalized.startsWith("//")) {
-            throw invalid("imageUrl is invalid");
-        }
-        URI uri = parseUri(normalized, "imageUrl");
-        if (normalized.startsWith("/images/")) {
-            if (uri.isAbsolute() || uri.getRawAuthority() != null || unsafePath(uri.getRawPath())) {
-                throw invalid("imageUrl is invalid");
-            }
-            return normalized;
-        }
-        String scheme = uri.getScheme();
-        if (scheme == null
-                || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
-                || uri.getHost() == null) {
+        if (!ImageUrls.isValid(normalized)) {
             throw invalid("imageUrl is invalid");
         }
         return normalized;
@@ -160,19 +147,10 @@ public class HomeContentService implements HomeContentUseCase {
             throw invalid("targetUrl must be an internal root-relative path");
         }
         URI uri = parseUri(normalized, "targetUrl");
-        if (uri.isAbsolute() || uri.getRawAuthority() != null || unsafePath(uri.getRawPath())) {
+        if (uri.isAbsolute() || uri.getRawAuthority() != null || ImageUrls.unsafePath(uri.getRawPath())) {
             throw invalid("targetUrl must be an internal root-relative path");
         }
         return normalized;
-    }
-
-    private boolean unsafePath(String path) {
-        if (path == null) {
-            return true;
-        }
-        String normalized = path.toLowerCase(Locale.ROOT);
-        return normalized.contains("//") || normalized.contains("/../") || normalized.endsWith("/..")
-                || normalized.contains("%2e") || normalized.contains("%5c");
     }
 
     private URI parseUri(String value, String field) {
