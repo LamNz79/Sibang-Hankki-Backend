@@ -112,6 +112,13 @@ class CreateReservationTransactionRollbackPersistenceTest {
                 }
 
                 @Override
+                public List<ReservationEvent> findByTypeAndReservationIds(
+                        com.sibang.hankki.reservation.domain.model.ReservationEventType type,
+                        java.util.Collection<UUID> reservationIds) {
+                    return List.of();
+                }
+
+                @Override
                 public List<ReservationEvent> findByReservationId(UUID reservationId) {
                     return List.of();
                 }

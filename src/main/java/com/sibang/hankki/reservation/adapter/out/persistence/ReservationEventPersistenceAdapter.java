@@ -4,6 +4,8 @@ import com.sibang.hankki.reservation.adapter.out.persistence.entity.ReservationE
 import com.sibang.hankki.reservation.adapter.out.persistence.repository.ReservationEventJpaRepository;
 import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.domain.model.ReservationEvent;
+import com.sibang.hankki.reservation.domain.model.ReservationEventType;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,14 @@ public class ReservationEventPersistenceAdapter implements ReservationEventPersi
     @Override
     public List<ReservationEvent> findByReservationId(UUID reservationId) {
         return repository.findByReservationIdOrderByCreatedAtAscIdAsc(reservationId).stream()
+                .map(this::toReservationEvent)
+                .toList();
+    }
+
+    @Override
+    public List<ReservationEvent> findByTypeAndReservationIds(
+            ReservationEventType type, Collection<UUID> reservationIds) {
+        return repository.findByEventTypeAndReservationIdIn(type, reservationIds).stream()
                 .map(this::toReservationEvent)
                 .toList();
     }

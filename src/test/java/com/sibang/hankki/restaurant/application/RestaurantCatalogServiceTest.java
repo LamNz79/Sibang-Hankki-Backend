@@ -90,6 +90,7 @@ class RestaurantCatalogServiceTest {
         assertThat(response.slotMatrix()).isEmpty();
         assertThat(response.timezone()).isEqualTo("Asia/Ho_Chi_Minh");
         assertThat(response.bookingPolicy()).isEqualTo(new RestaurantResponse.BookingPolicy(45, 2, 10, 11));
+        assertThat(response.phone()).isEqualTo("028 1234 5678");
         assertThat(response.menuCategories()).hasSize(1);
         assertThat(response.menuCategories().get(0).name()).isEqualTo("Main dishes");
         assertThat(response.menuCategories().get(0).items())
@@ -127,6 +128,6 @@ class RestaurantCatalogServiceTest {
         return new RestaurantData(
                 UUID.randomUUID(), "test-restaurant", "Test Restaurant", "Description",
                 "vietnamese", "Vietnamese", "ho-chi-minh-city", "District 1", "District 1",
-                "Address", "150K - 350K");
+                "Address", "150K - 350K", "Asia/Ho_Chi_Minh", "028 1234 5678");
     }
 }

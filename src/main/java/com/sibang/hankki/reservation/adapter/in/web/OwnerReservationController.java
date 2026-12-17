@@ -12,6 +12,7 @@ import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseC
 import com.sibang.hankki.reservation.application.port.in.ReservationProposalUseCase.OwnerProposalCommand;
 import com.sibang.hankki.reservation.domain.model.Reservation;
 import com.sibang.hankki.reservation.domain.model.ReservationProposal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,9 +58,11 @@ public class OwnerReservationController {
         List<UUID> ids = reservations.stream().map(Reservation::id).toList();
         Map<UUID, PreOrderView> preOrders = preOrderUseCase.findAll(ids);
         Map<UUID, ReservationCouponView> coupons = couponUseCase.findAll(ids);
+        Map<UUID, Instant> customerCancellations = readUseCase.findCustomerCancellations(reservations);
         return reservations.stream()
                 .map(reservation -> OwnerReservationResponse.from(
-                        reservation, null, preOrders.get(reservation.id()), coupons.get(reservation.id()), timeZone))
+                        reservation, null, preOrders.get(reservation.id()), coupons.get(reservation.id()), timeZone,
+                        customerCancellations.get(reservation.id())))
                 .toList();
     }
 

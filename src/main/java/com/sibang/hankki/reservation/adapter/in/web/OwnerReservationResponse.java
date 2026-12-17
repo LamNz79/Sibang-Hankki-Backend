@@ -26,7 +26,8 @@ public record OwnerReservationResponse(
         Instant updatedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) AlternativeProposalResponse alternativeProposal,
         PreOrderView preOrder,
-        ReservationCouponView coupon) {
+        ReservationCouponView coupon,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant cancelledByCustomerAt) {
 
     static OwnerReservationResponse from(
             Reservation reservation,
@@ -34,6 +35,16 @@ public record OwnerReservationResponse(
             PreOrderView preOrder,
             ReservationCouponView coupon,
             String restaurantTimezone) {
+        return from(reservation, proposal, preOrder, coupon, restaurantTimezone, null);
+    }
+
+    static OwnerReservationResponse from(
+            Reservation reservation,
+            ReservationProposal proposal,
+            PreOrderView preOrder,
+            ReservationCouponView coupon,
+            String restaurantTimezone,
+            Instant cancelledByCustomerAt) {
         return new OwnerReservationResponse(
                 reservation.id(),
                 reservation.reference(),
@@ -52,6 +63,7 @@ public record OwnerReservationResponse(
                 reservation.updatedAt(),
                 AlternativeProposalResponse.from(proposal),
                 preOrder,
-                coupon);
+                coupon,
+                cancelledByCustomerAt);
     }
 }

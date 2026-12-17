@@ -119,7 +119,8 @@ public class RestaurantCatalogPersistenceAdapter implements RestaurantCatalogPor
                 restaurant.getDistrict(),
                 restaurant.getAddress(),
                 restaurant.getPriceRange(),
-                restaurant.getTimezone());
+                restaurant.getTimezone(),
+                restaurant.getPhone());
     }
 
     private RestaurantTagData toRestaurantTagData(RestaurantTagEntity tag) {

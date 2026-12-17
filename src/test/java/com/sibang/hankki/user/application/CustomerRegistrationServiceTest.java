@@ -45,7 +45,7 @@ class CustomerRegistrationServiceTest {
                 .willAnswer(invocation -> invocation.getArgument(0));
 
         var registered = service.register(new RegisterCustomerCommand(
-                "  customer01  ", "  customer@example.com  ", "  Customer Name  ", "  Customer@2026  "));
+                "  customer01  ", "  customer@example.com  ", "  Customer Name  ", "  090 123 4567  ", "  Customer@2026  "));
 
         ArgumentCaptor<UserEntity> entity = ArgumentCaptor.forClass(UserEntity.class);
         verify(repository).saveAndFlush(entity.capture());
@@ -53,6 +53,7 @@ class CustomerRegistrationServiceTest {
         assertEquals("customer01", saved.getUserid());
         assertEquals("customer@example.com", saved.getEmail());
         assertEquals("Customer Name", saved.getName());
+        assertEquals("090 123 4567", saved.getPhone());
         assertEquals("CUSTOMER", saved.getRole());
         assertEquals("ACTIVE", saved.getStatus());
         assertNull(saved.getRestaurantId());
@@ -80,17 +81,20 @@ class CustomerRegistrationServiceTest {
     private static java.util.stream.Stream<Arguments> invalidCommands() {
         return java.util.stream.Stream.of(
                 Arguments.of((RegisterCustomerCommand) null),
-                Arguments.of(new RegisterCustomerCommand("ab", "customer@example.com", "Name", "Customer@2026")),
-                Arguments.of(new RegisterCustomerCommand("customer01", "invalid", "Name", "Customer@2026")),
-                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", " ", "Customer@2026")),
-                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", "Name", "short")),
-                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", "Name", "        ")),
+                Arguments.of(new RegisterCustomerCommand("ab", "customer@example.com", "Name", "0901234567", "Customer@2026")),
+                Arguments.of(new RegisterCustomerCommand("customer01", "invalid", "Name", "0901234567", "Customer@2026")),
+                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", " ", "0901234567", "Customer@2026")),
+                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", "Name", null, "Customer@2026")),
                 Arguments.of(new RegisterCustomerCommand(
-                        "customer01", "customer@example.com", "Name", "가".repeat(25))));
+                        "customer01", "customer@example.com", "Name", "090123", "Customer@2026")),
+                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", "Name", "0901234567", "short")),
+                Arguments.of(new RegisterCustomerCommand("customer01", "customer@example.com", "Name", "0901234567", "        ")),
+                Arguments.of(new RegisterCustomerCommand(
+                        "customer01", "customer@example.com", "Name", "0901234567", "가".repeat(25))));
     }
 
     private RegisterCustomerCommand validCommand() {
         return new RegisterCustomerCommand(
-                "customer01", "customer@example.com", "Customer Name", "Customer@2026");
+                "customer01", "customer@example.com", "Customer Name", "0901234567", "Customer@2026");
     }
 }

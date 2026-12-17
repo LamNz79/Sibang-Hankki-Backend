@@ -6,7 +6,7 @@ public interface RegisterCustomerUseCase {
 
     RegisteredCustomer register(RegisterCustomerCommand command);
 
-    record RegisterCustomerCommand(String userid, String email, String name, String password) {
+    record RegisterCustomerCommand(String userid, String email, String name, String phone, String password) {
     }
 
     record RegisteredCustomer(UUID id, String userid, String email, String name, String role) {

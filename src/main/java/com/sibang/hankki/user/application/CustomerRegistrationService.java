@@ -5,6 +5,7 @@ import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticat
 import com.sibang.hankki.user.application.exception.DuplicateUseridException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerRegistrationException;
 import com.sibang.hankki.user.application.port.in.RegisterCustomerUseCase;
+import com.sibang.hankki.user.domain.PhoneNumber;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,16 +36,18 @@ public class CustomerRegistrationService implements RegisterCustomerUseCase {
         String userid = trim(command.userid());
         String email = trim(command.email());
         String name = trim(command.name());
+        String phone = trim(command.phone());
         String password = command.password();
-        validate(userid, email, name, password);
+        validate(userid, email, name, phone, password);
         if (repository.existsByUserid(userid)) {
             throw new DuplicateUseridException();
         }
 
+        UserEntity user = new UserEntity(userid, email, passwordEncoder.encode(password), name);
+        user.updateProfile(name, email, phone);
         UserEntity saved;
         try {
-            saved = repository.saveAndFlush(new UserEntity(
-                    userid, email, passwordEncoder.encode(password), name));
+            saved = repository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
             throw new DuplicateUseridException();
         }
@@ -52,7 +55,7 @@ public class CustomerRegistrationService implements RegisterCustomerUseCase {
                 saved.getId(), saved.getUserid(), saved.getEmail(), saved.getName(), saved.getRole());
     }
 
-    private void validate(String userid, String email, String name, String password) {
+    private void validate(String userid, String email, String name, String phone, String password) {
         if (userid == null || userid.length() < 3 || userid.length() > 30) {
             throw new InvalidCustomerRegistrationException("userid must be between 3 and 30 characters");
         }
@@ -61,6 +64,9 @@ public class CustomerRegistrationService implements RegisterCustomerUseCase {
         }
         if (email == null || email.length() > 320 || !EMAIL.matcher(email).matches()) {
             throw new InvalidCustomerRegistrationException("email must be valid and at most 320 characters");
+        }
+        if (phone == null || phone.length() > 30 || !PhoneNumber.isValid(phone)) {
+            throw new InvalidCustomerRegistrationException("phone must be a complete phone number");
         }
         if (password == null
                 || password.isBlank()

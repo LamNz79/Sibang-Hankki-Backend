@@ -39,6 +39,7 @@ import com.sibang.hankki.restaurant.domain.booking.BookingRuleViolationException
 import com.sibang.hankki.restaurant.domain.booking.BookingTime;
 import com.sibang.hankki.user.application.exception.CustomerProfileNotFoundException;
 import com.sibang.hankki.user.application.port.in.CustomerProfileUseCase;
+import com.sibang.hankki.user.domain.PhoneNumber;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -57,16 +58,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CreateReservationService implements CreateReservationUseCase {
-
-    /** Full Vietnamese number, or an international one with + or 00. Mirrors isValidPhone in the web app. */
-    private static final Pattern PHONE = Pattern.compile(
-            "(0|(\\+|00)?840?)[1-9]\\d{8,9}|(\\+|00)(?!84)[1-9]\\d{7,14}");
 
     private static final int MAX_PRE_ORDER_LINES = 30;
 
@@ -291,7 +287,7 @@ public class CreateReservationService implements CreateReservationUseCase {
         if (isBlank(command.restaurantSlug()) || isBlank(command.customerName()) || isBlank(command.customerPhone())) {
             throw new InvalidReservationRequestException("restaurantSlug, customerName and customerPhone are required");
         }
-        if (!PHONE.matcher(command.customerPhone().replaceAll("[\\s().-]", "")).matches()) {
+        if (!PhoneNumber.isValid(command.customerPhone())) {
             throw new InvalidReservationRequestException("customerPhone must be a complete phone number");
         }
         if (command.customerName().length() > 120 || command.customerPhone().length() > 30

@@ -45,6 +45,8 @@ class CustomerReservationPersistenceTest {
     @Autowired
     private CustomerReservationService service;
     @Autowired
+    private OwnerReservationReadService ownerReadService;
+    @Autowired
     private ReservationJpaRepository reservationRepository;
     @Autowired
     private ReservationEventJpaRepository eventRepository;
@@ -107,6 +109,19 @@ class CustomerReservationPersistenceTest {
     }
 
     @Test
+    void restaurantCancellationIsNotReportedAsACustomerCancellation() {
+        jdbcTemplate.update(
+                "update reservations set status = 'CANCELLED', visit_status = null where id = ?", reservationId);
+        jdbcTemplate.update("""
+                insert into reservation_events (id, reservation_id, event_type, command_id)
+                values (?, ?, 'CANCELLED_BY_RESTAURANT', ?)
+                """, UUID.randomUUID(), reservationId, "owner-cancel:" + reservationId);
+
+        assertEquals(java.util.Map.of(),
+                ownerReadService.findCustomerCancellations(ownerReadService.findAll(restaurantId)));
+    }
+
+    @Test
     void concurrentCancellationReleasesCapacityAndAppendsEventExactlyOnce() throws Exception {
         CyclicBarrier startTogether = new CyclicBarrier(2);
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -129,6 +144,9 @@ class CustomerReservationPersistenceTest {
         var events = eventRepository.findByReservationIdOrderByCreatedAtAscIdAsc(reservationId);
         assertEquals(1, events.size());
         assertEquals("CANCELLED_BY_CUSTOMER", events.get(0).getEventType().name());
+        assertEquals(
+                java.util.Map.of(reservationId, events.get(0).getCreatedAt()),
+                ownerReadService.findCustomerCancellations(ownerReadService.findAll(restaurantId)));
     }
 
     @TestConfiguration(proxyBeanMethods = false)
