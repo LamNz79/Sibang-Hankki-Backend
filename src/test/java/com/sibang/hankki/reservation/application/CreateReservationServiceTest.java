@@ -39,6 +39,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -90,7 +92,8 @@ class CreateReservationServiceTest {
                 menuPort,
                 preOrderPort,
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        when(restaurantCatalogPort.findActiveRestaurantBySlug("anan-saigon")).thenReturn(Optional.of(restaurant()));
+        lenient().when(restaurantCatalogPort.findActiveRestaurantBySlug("anan-saigon"))
+                .thenReturn(Optional.of(restaurant()));
         lenient().when(restaurantCatalogPort.findRestaurantById(RESTAURANT_ID))
                 .thenReturn(Optional.of(restaurant()));
         lenient().when(bookingSlotPort.findByRestaurantIdAndStartsAt(eq(RESTAURANT_ID), any()))
@@ -235,6 +238,23 @@ class CreateReservationServiceTest {
                 .isInstanceOf(ReservationSlotNotFoundException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"090123456", "0901", "+8490123456", "901234567", "0901234abc", "+82 10"})
+    void rejectsIncompletePhone(String phone) {
+        assertThatThrownBy(() -> service.create(commandWithPhone(phone)))
+                .isInstanceOf(InvalidReservationRequestException.class)
+                .hasMessageContaining("customerPhone");
+        verify(reservationPersistencePort, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"090 123 45 67", "(024) 3825-1234", "+84 (0)90 123 4567", "+82 10-1234-5678"})
+    void acceptsCompletePhone(String phone) {
+        givenSettings(ConfirmationMode.MANUAL, null);
+
+        assertThat(service.create(commandWithPhone(phone)).reservation().customerPhone()).isEqualTo(phone);
+    }
+
     @Test
     void rejectsEarlierTimeOnTheCurrentLocalDate() {
         givenSettings(ConfirmationMode.AUTO, null);
@@ -292,6 +312,11 @@ class CreateReservationServiceTest {
     private CreateReservationCommand command(String key, String slug, int partySize, String date) {
         return new CreateReservationCommand(
                 key, slug, date, "18:30", partySize, "Minh Lam", "0900000000", null, null, null);
+    }
+
+    private CreateReservationCommand commandWithPhone(String phone) {
+        return new CreateReservationCommand(
+                "phone-key", "anan-saigon", "2026-10-05", "18:30", 2, "Minh Lam", phone, null, null, null);
     }
 
     private RestaurantData restaurant() {
