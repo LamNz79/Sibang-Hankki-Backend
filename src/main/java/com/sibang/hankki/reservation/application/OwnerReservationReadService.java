@@ -5,9 +5,13 @@ import com.sibang.hankki.reservation.application.exception.InvalidReservationReq
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase.OwnerReservationPage;
 import com.sibang.hankki.reservation.application.port.in.OwnerReservationReadUseCase.OwnerReservationSummary;
+import com.sibang.hankki.reservation.application.port.out.ReservationEventPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort;
 import com.sibang.hankki.reservation.application.port.out.ReservationPersistencePort.OwnerReservationStatus;
 import com.sibang.hankki.reservation.domain.model.Reservation;
+import com.sibang.hankki.reservation.domain.model.ReservationEvent;
+import com.sibang.hankki.reservation.domain.model.ReservationEventType;
+import com.sibang.hankki.reservation.domain.model.ReservationStatus;
 import com.sibang.hankki.restaurant.application.port.out.RestaurantCatalogPort;
 import com.sibang.hankki.restaurant.domain.booking.BookingTime;
 import java.time.DateTimeException;
@@ -16,7 +20,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,18 +31,37 @@ public class OwnerReservationReadService implements OwnerReservationReadUseCase 
 
     private final ReservationPersistencePort reservationPersistencePort;
     private final RestaurantCatalogPort restaurantCatalogPort;
+    private final ReservationEventPersistencePort eventPersistencePort;
 
     public OwnerReservationReadService(
             ReservationPersistencePort reservationPersistencePort,
-            RestaurantCatalogPort restaurantCatalogPort) {
+            RestaurantCatalogPort restaurantCatalogPort,
+            ReservationEventPersistencePort eventPersistencePort) {
         this.reservationPersistencePort = reservationPersistencePort;
         this.restaurantCatalogPort = restaurantCatalogPort;
+        this.eventPersistencePort = eventPersistencePort;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Reservation> findAll(UUID restaurantId) {
         return reservationPersistencePort.findAllByRestaurantId(restaurantId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Instant> findCustomerCancellations(List<Reservation> reservations) {
+        List<UUID> cancelledIds = reservations.stream()
+                .filter(reservation -> reservation.status() == ReservationStatus.CANCELLED)
+                .map(Reservation::id)
+                .toList();
+        if (cancelledIds.isEmpty()) {
+            return Map.of();
+        }
+        return eventPersistencePort
+                .findByTypeAndReservationIds(ReservationEventType.CANCELLED_BY_CUSTOMER, cancelledIds).stream()
+                .collect(Collectors.toMap(
+                        ReservationEvent::reservationId, ReservationEvent::createdAt, (first, second) -> first));
     }
 
     @Override

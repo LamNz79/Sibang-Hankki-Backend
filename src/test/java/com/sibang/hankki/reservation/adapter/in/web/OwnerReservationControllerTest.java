@@ -102,6 +102,8 @@ class OwnerReservationControllerTest {
     @Test
     void ownerListUsesSessionRestaurantAndHidesInternalFields() throws Exception {
         given(readUseCase.findAll(RESTAURANT_ID)).willReturn(List.of(reservation()));
+        given(readUseCase.findCustomerCancellations(org.mockito.ArgumentMatchers.anyList()))
+                .willReturn(java.util.Map.of(RESERVATION_ID, Instant.parse("2026-10-01T03:00:00Z")));
 
         mockMvc.perform(get("/api/owner/reservations").session(login("owner")))
                 .andExpect(status().isOk())
@@ -111,6 +113,7 @@ class OwnerReservationControllerTest {
                 .andExpect(jsonPath("$[0].status").value("CONFIRMED"))
                 .andExpect(jsonPath("$[0].visitStatus").value("EXPECTED"))
                 .andExpect(jsonPath("$[0].restaurantTimezone").value("Asia/Ho_Chi_Minh"))
+                .andExpect(jsonPath("$[0].cancelledByCustomerAt").value("2026-10-01T03:00:00Z"))
                 .andExpect(jsonPath("$[0].idempotencyKey").doesNotExist())
                 .andExpect(jsonPath("$[0].requestFingerprint").doesNotExist())
                 .andExpect(jsonPath("$[0].checkInTokenHash").doesNotExist())

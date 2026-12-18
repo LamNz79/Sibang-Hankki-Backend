@@ -49,7 +49,8 @@ public class AuthController {
     ResponseEntity<RegisterResponse> register(@RequestBody(required = false) RegisterRequest request) {
         RegisterCustomerCommand command = request == null
                 ? null
-                : new RegisterCustomerCommand(request.userid(), request.email(), request.name(), request.password());
+                : new RegisterCustomerCommand(
+                        request.userid(), request.email(), request.name(), request.phone(), request.password());
         RegisteredCustomer customer = registerCustomerUseCase.register(command);
         return ResponseEntity.status(HttpStatus.CREATED).body(RegisterResponse.from(customer));
     }
@@ -75,12 +76,12 @@ public class AuthController {
     record MeResponse(UUID id, String userid, String role, UUID restaurantId) {
     }
 
-    record RegisterRequest(String userid, String email, String name, String password) {
+    record RegisterRequest(String userid, String email, String name, String phone, String password) {
 
         @Override
         public String toString() {
             return "RegisterRequest[userid=" + userid + ", email=" + email
-                    + ", name=" + name + ", password=[PROTECTED]]";
+                    + ", name=" + name + ", phone=" + phone + ", password=[PROTECTED]]";
         }
     }
 

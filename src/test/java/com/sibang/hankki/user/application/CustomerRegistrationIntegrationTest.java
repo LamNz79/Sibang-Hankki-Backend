@@ -49,6 +49,7 @@ class CustomerRegistrationIntegrationTest {
                 .andExpect(jsonPath("$.role").value("CUSTOMER"));
 
         UserEntity user = repository.findByUserid(USERID).orElseThrow();
+        assertEquals("0901234567", user.getPhone());
         assertTrue(passwordEncoder.matches("Customer@2026", user.getPasswordHash()));
         mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
     }
@@ -88,6 +89,7 @@ class CustomerRegistrationIntegrationTest {
                                   "userid": "registration-it-privilege",
                                   "email": "customer@example.com",
                                   "name": "Customer Name",
+                  "phone": "0901234567",
                                   "password": "Customer@2026",
                                   "role": "ADMIN",
                                   "status": "SUSPENDED",
@@ -109,6 +111,7 @@ class CustomerRegistrationIntegrationTest {
                   "userid": "%s",
                   "email": "customer@example.com",
                   "name": "Customer Name",
+                  "phone": "0901234567",
                   "password": "Customer@2026"
                 }
                 """.formatted(userid);

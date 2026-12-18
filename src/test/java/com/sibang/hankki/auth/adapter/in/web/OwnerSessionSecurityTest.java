@@ -287,6 +287,7 @@ class OwnerSessionSecurityTest {
                                   "userid": "customer01",
                                   "email": "customer@example.com",
                                   "name": "Customer Name",
+                  "phone": "0901234567",
                                   "password": "Customer@2026",
                                   "role": "ADMIN",
                                   "status": "ACTIVE",
@@ -305,6 +306,7 @@ class OwnerSessionSecurityTest {
         ArgumentCaptor<RegisterCustomerCommand> command = ArgumentCaptor.forClass(RegisterCustomerCommand.class);
         verify(registerCustomerUseCase).register(command.capture());
         org.junit.jupiter.api.Assertions.assertEquals("customer01", command.getValue().userid());
+        org.junit.jupiter.api.Assertions.assertEquals("0901234567", command.getValue().phone());
         org.junit.jupiter.api.Assertions.assertEquals("Customer@2026", command.getValue().password());
     }
 
@@ -344,6 +346,7 @@ class OwnerSessionSecurityTest {
                   "userid": "customer01",
                   "email": "customer@example.com",
                   "name": "Customer Name",
+                  "phone": "0901234567",
                   "password": "Customer@2026"
                 }
                 """;

@@ -35,7 +35,8 @@ public record RestaurantResponse(
         BookingPolicy bookingPolicy,
         boolean preOrderEnabled,
         BigDecimal preOrderMinSubtotal,
-        boolean waitlistEnabled) {
+        boolean waitlistEnabled,
+        String phone) {
 
     public record GalleryImage(String imageUrl, String imageAlt) {
     }
