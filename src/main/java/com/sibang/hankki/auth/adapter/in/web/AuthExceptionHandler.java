@@ -1,5 +1,7 @@
 package com.sibang.hankki.auth.adapter.in.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.sibang.hankki.user.application.exception.DuplicateEmailException;
 import com.sibang.hankki.user.application.exception.DuplicateUseridException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerRegistrationException;
 import com.sibang.hankki.user.application.exception.IncorrectCurrentPasswordException;
@@ -32,10 +34,22 @@ class AuthExceptionHandler {
         return ErrorResponse.of(HttpStatus.CONFLICT, request.getRequestURI());
     }
 
-    record ErrorResponse(Instant timestamp, int status, String error, String path) {
+    /** Sign-up and profile changes both land here; the code tells it apart from a taken userid. */
+    @ResponseStatus(HttpStatus.CONFLICT)
+    @ExceptionHandler(DuplicateEmailException.class)
+    ErrorResponse emailTaken(HttpServletRequest request) {
+        return ErrorResponse.of(HttpStatus.CONFLICT, "EMAIL_TAKEN", request.getRequestURI());
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ErrorResponse(Instant timestamp, int status, String error, String code, String path) {
 
         static ErrorResponse of(HttpStatus status, String path) {
-            return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), path);
+            return of(status, null, path);
+        }
+
+        static ErrorResponse of(HttpStatus status, String code, String path) {
+            return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), code, path);
         }
     }
 }

@@ -2,6 +2,7 @@ package com.sibang.hankki.user.application;
 
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
+import com.sibang.hankki.user.application.exception.DuplicateEmailException;
 import com.sibang.hankki.user.application.exception.DuplicateUseridException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerRegistrationException;
 import com.sibang.hankki.user.application.port.in.RegisterCustomerUseCase;
@@ -41,6 +42,10 @@ public class CustomerRegistrationService implements RegisterCustomerUseCase {
         validate(userid, email, name, phone, password);
         if (repository.existsByUserid(userid)) {
             throw new DuplicateUseridException();
+        }
+        // shortcut: two simultaneous sign-ups can both pass, add a unique index once existing duplicates are cleaned up
+        if (repository.existsByEmailIgnoreCaseAndDeletedAtIsNull(email)) {
+            throw new DuplicateEmailException();
         }
 
         UserEntity user = new UserEntity(userid, email, passwordEncoder.encode(password), name);

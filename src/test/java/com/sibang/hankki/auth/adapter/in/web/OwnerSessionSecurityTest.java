@@ -16,6 +16,7 @@ import com.sibang.hankki.auth.OwnerSessionUserDetailsService;
 import com.sibang.hankki.auth.config.SecurityConfig;
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
+import com.sibang.hankki.user.application.exception.DuplicateEmailException;
 import com.sibang.hankki.user.application.exception.DuplicateUseridException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerRegistrationException;
 import com.sibang.hankki.user.application.exception.IncorrectCurrentPasswordException;
@@ -323,6 +324,19 @@ class OwnerSessionSecurityTest {
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.error").value("Conflict"))
                 .andExpect(jsonPath("$.path").value("/api/auth/register"));
+    }
+
+    @Test
+    void emailWithAnAccountReturnsConflictWithCode() throws Exception {
+        given(registerCustomerUseCase.register(org.mockito.ArgumentMatchers.any()))
+                .willThrow(new DuplicateEmailException());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationJson()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
     }
 
     @Test

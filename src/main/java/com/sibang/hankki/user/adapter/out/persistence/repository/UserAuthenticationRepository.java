@@ -11,6 +11,8 @@ public interface UserAuthenticationRepository extends JpaRepository<UserEntity, 
 
     boolean existsByUserid(String userid);
 
+    boolean existsByEmailIgnoreCaseAndDeletedAtIsNull(String email);
+
     Optional<UserEntity> findByIdAndRoleAndStatusAndDeletedAtIsNull(UUID id, String role, String status);
 
     Optional<UserEntity> findByIdAndStatusAndDeletedAtIsNull(UUID id, String status);

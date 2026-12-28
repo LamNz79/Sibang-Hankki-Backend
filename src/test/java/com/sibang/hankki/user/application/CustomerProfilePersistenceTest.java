@@ -1,8 +1,10 @@
 package com.sibang.hankki.user.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
@@ -62,6 +64,16 @@ class CustomerProfilePersistenceTest {
 
         assertEquals("First Updated", repository.findById(first.getId()).orElseThrow().getName());
         assertEquals("Customer Name", repository.findById(second.getId()).orElseThrow().getName());
+    }
+
+    @Test
+    void emailLookupIgnoresCaseAndDeletedAccounts() {
+        UserEntity user = repository.saveAndFlush(customer("profile-email-lookup"));
+
+        assertTrue(repository.existsByEmailIgnoreCaseAndDeletedAtIsNull("Profile-Email-Lookup@Example.com"));
+
+        jdbcTemplate.update("update users set deleted_at = current_timestamp where id = ?", user.getId());
+        assertFalse(repository.existsByEmailIgnoreCaseAndDeletedAtIsNull("profile-email-lookup@example.com"));
     }
 
     @Test
