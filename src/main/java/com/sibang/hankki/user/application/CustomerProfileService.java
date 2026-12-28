@@ -3,6 +3,7 @@ package com.sibang.hankki.user.application;
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
 import com.sibang.hankki.user.application.exception.CustomerProfileNotFoundException;
+import com.sibang.hankki.user.application.exception.DuplicateEmailException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerProfileException;
 import com.sibang.hankki.user.application.port.in.CustomerProfileUseCase;
 import java.util.UUID;
@@ -41,6 +42,11 @@ public class CustomerProfileService implements CustomerProfileUseCase {
         validate(name, email, phone);
 
         UserEntity user = findCustomer(userId);
+        // Accounts that already share an email can still save their other fields.
+        if (!email.equalsIgnoreCase(user.getEmail())
+                && repository.existsByEmailIgnoreCaseAndDeletedAtIsNull(email)) {
+            throw new DuplicateEmailException();
+        }
         user.updateProfile(name, email, phone);
         return toProfile(user);
     }

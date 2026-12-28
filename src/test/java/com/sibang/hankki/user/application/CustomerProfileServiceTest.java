@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
 import com.sibang.hankki.user.application.exception.CustomerProfileNotFoundException;
+import com.sibang.hankki.user.application.exception.DuplicateEmailException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerProfileException;
 import com.sibang.hankki.user.application.port.in.CustomerProfileUseCase.UpdateCustomerProfileCommand;
 import java.util.Optional;
@@ -60,6 +61,22 @@ class CustomerProfileServiceTest {
         assertEquals("New Name", profile.name());
         assertEquals("new@example.com", profile.email());
         assertNull(profile.phone());
+    }
+
+    @Test
+    void rejectsChangingToAnEmailWithAnAccountButKeepsTheCurrentOne() {
+        UserEntity customer = customer();
+        given(repository.findByIdAndRoleAndStatusAndDeletedAtIsNull(USER_ID, "CUSTOMER", "ACTIVE"))
+                .willReturn(Optional.of(customer));
+        given(repository.existsByEmailIgnoreCaseAndDeletedAtIsNull(org.mockito.ArgumentMatchers.anyString()))
+                .willReturn(true);
+
+        assertThrows(DuplicateEmailException.class, () -> service.update(
+                USER_ID, new UpdateCustomerProfileCommand("Name", "taken@example.com", null)));
+        assertEquals("customer@example.com", customer.getEmail());
+
+        assertEquals("New Name", service.update(
+                USER_ID, new UpdateCustomerProfileCommand("New Name", "Customer@example.com", null)).name());
     }
 
     @Test

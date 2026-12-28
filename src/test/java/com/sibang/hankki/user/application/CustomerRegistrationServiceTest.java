@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 
 import com.sibang.hankki.user.adapter.out.persistence.entity.UserEntity;
 import com.sibang.hankki.user.adapter.out.persistence.repository.UserAuthenticationRepository;
+import com.sibang.hankki.user.application.exception.DuplicateEmailException;
 import com.sibang.hankki.user.application.exception.DuplicateUseridException;
 import com.sibang.hankki.user.application.exception.InvalidCustomerRegistrationException;
 import com.sibang.hankki.user.application.port.in.RegisterCustomerUseCase.RegisterCustomerCommand;
@@ -66,6 +67,15 @@ class CustomerRegistrationServiceTest {
         given(repository.existsByUserid("customer01")).willReturn(true);
 
         assertThrows(DuplicateUseridException.class, () -> service.register(validCommand()));
+
+        verify(repository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void emailWithAnAccountIsRejectedBeforeSaving() {
+        given(repository.existsByEmailIgnoreCaseAndDeletedAtIsNull("customer@example.com")).willReturn(true);
+
+        assertThrows(DuplicateEmailException.class, () -> service.register(validCommand()));
 
         verify(repository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
     }
