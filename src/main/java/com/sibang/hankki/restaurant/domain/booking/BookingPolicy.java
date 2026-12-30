@@ -109,11 +109,14 @@ public record BookingPolicy(
         if (partySize >= largePartyThreshold) {
             return true;
         }
-        return switch (confirmationMode) {
-            case AUTO -> false;
-            case MANUAL -> true;
-            case HYBRID -> manualConfirmationMinPartySize != null && partySize >= manualConfirmationMinPartySize;
-        };
+        if (confirmationMode == ConfirmationMode.AUTO) {
+            return false;
+        } else if (confirmationMode == ConfirmationMode.MANUAL) {
+            return true;
+        } else {
+            return manualConfirmationMinPartySize != null
+                    && partySize >= manualConfirmationMinPartySize;
+        }
     }
 
     public List<BookingSlotCapacity> availableSlots(List<BookingSlotCapacity> slots, int partySize) {
@@ -122,7 +125,6 @@ public record BookingPolicy(
                         && slot.capacityTotal() - slot.capacityReserved() >= partySize)
                 .toList();
     }
-
 
     private LocalDate lastBookableDate(LocalDate today) {
         return today.plusDays(bookingWindowDays - 1L);
